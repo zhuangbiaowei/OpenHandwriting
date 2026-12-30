@@ -84,6 +84,7 @@ class OriginalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v2_migration(self):
         with closing(sqlite3.connect(Path(self.folder) / "studio.sqlite3")) as db, db:
+            db.execute("DROP TABLE annotations")
             db.execute("DROP TABLE segments")
             db.execute("DROP TABLE ink")
             db.execute("DROP TABLE originals")

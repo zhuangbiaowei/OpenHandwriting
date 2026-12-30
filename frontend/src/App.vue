@@ -115,7 +115,7 @@ onMounted(() => reload())
   <Ink v-else-if="ink" :base="'/api/writers/'+selected+'/profiles/'+ink.profile_id+'/ink'"
     :title="[current?.name,languages[ink.language][0],ink.style].join(' / ')" :language="ink.language"
     @close="reload()" />
-  <Originals v-else-if="gallery" :base="'/api/writers/'+selected+'/profiles/'+gallery.profile_id+'/originals'"
+  <Originals v-else-if="gallery" :language="gallery.language" :base="'/api/writers/'+selected+'/profiles/'+gallery.profile_id+'/originals'"
     :title="[current?.name, languages[gallery.language][0], gallery.style].join(' / ')"
     @busy="uploading=$event" @close="reload()" />
   <Worksheet v-else-if="templateProfile" :profile-id="templateProfile.profile_id"

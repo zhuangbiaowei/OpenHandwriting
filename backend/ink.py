@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from tools.validate import SCHEMA
+from .annotations import scripts
 
 WIDTH, HEIGHT = 1200, 600
 
@@ -92,18 +93,29 @@ def ink_routes(session):
         response.headers["Cache-Control"] = "no-store"
         with session() as conn:
             profile(conn, wid, pid)
-            return [dict(row) for row in conn.execute("""SELECT id,text,strokes,points,created_at
-                FROM ink WHERE profile_id=? ORDER BY rowid DESC""", (pid,))]
+            return [dict(row) for row in conn.execute("""SELECT i.id, CASE WHEN a.status='confirmed'
+                THEN a.text ELSE i.text END AS text, i.strokes,i.points,i.created_at
+                FROM ink i LEFT JOIN annotations a ON a.revision=(
+                    SELECT MAX(revision) FROM annotations WHERE ink_id=i.id)
+                WHERE i.profile_id=? ORDER BY i.rowid DESC""", (pid,))]
 
     @router.get("/{sid}")
     def detail(wid: str, pid: str, sid: str, download: bool = False):
         with session() as conn:
             profile(conn, wid, pid)
+            annotation = conn.execute("SELECT status,text FROM annotations WHERE ink_id=? ORDER BY revision DESC LIMIT 1",
+                                      (sid,)).fetchone()
             row = conn.execute("SELECT sample,devices FROM ink WHERE profile_id=? AND id=?",
                                (pid, sid)).fetchone()
         if not row:
             raise HTTPException(404, "轨迹不存在。")
         headers = {"Cache-Control": "no-store"}
+        if download and annotation and annotation["status"] == "excluded":
+            raise HTTPException(409, "已排除的轨迹不能导出。")
+        if annotation and annotation["status"] == "confirmed":
+            sample = json.loads(row["sample"])
+            sample.update(text=annotation["text"], scripts=scripts(annotation["text"]), reviewed=True)
+            row = {"sample":json.dumps(sample,ensure_ascii=False), "devices":row["devices"]}
         if download:
             headers["Content-Disposition"] = f'attachment; filename="ink-{sid}.jsonl"'
             return Response(row["sample"] + "\n", media_type="application/x-ndjson", headers=headers)

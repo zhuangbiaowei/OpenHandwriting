@@ -2,6 +2,7 @@
 import json
 import math
 from io import BytesIO
+from .annotations import check_removed
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
@@ -166,6 +167,7 @@ def segment_routes(session, check):
                 raise HTTPException(409, "切分已在其他窗口修改，请重新打开。")
             recipe.revision += 1
             result = describe(image, recipe)
+            check_removed(conn, oid, {"r-" + r.id for r in recipe.regions})
             conn.execute("INSERT OR REPLACE INTO segments VALUES(?,?,?)",
                          (oid, recipe.revision, recipe.model_dump_json()))
         return result
@@ -175,6 +177,7 @@ def segment_routes(session, check):
         with session() as conn:
             conn.execute("BEGIN IMMEDIATE")
             read(conn,wid,pid,oid)
+            check_removed(conn, oid, set())
             if not conn.execute("DELETE FROM segments WHERE original_id=? AND revision=?",
                                 (oid,revision)).rowcount:
                 raise HTTPException(409, "切分记录已改变，请重新打开。")

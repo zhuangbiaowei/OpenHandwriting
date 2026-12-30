@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
+import Review from './Review.vue'
+const reviewing = ref('')
+const excluded = ref(false)
 interface Point { x:number; y:number; t_ms:number; pressure?:number; tilt_x?:number; tilt_y?:number }
 interface Stroke { device:string; points:Point[] }
 interface Entry { id:string; text:string; strokes:number; points:number; created_at:string }
@@ -100,6 +103,7 @@ function undo(redo=false) {
   redraw()
 }
 function reset() {
+  excluded.value=false
   strokes=[]
   undone=[]
   selected.value=text.value=message.value=error.value=''
@@ -165,14 +169,17 @@ function load(id:string) {
     const data:RecordData=await (await request('/'+id)).json()
     reset()
     selected.value=id
+    excluded.value=(await (await request('/'+id+'/annotations')).json()).items[0].status==='excluded'
     text.value=data.sample.text
+    const entry=entries.value.find(item=>item.id===id)
+    if(entry)entry.text=data.sample.text
     message.value='只读 · 采集时风格：'+data.sample.style
     strokes=data.sample.trajectory.map((line,i)=>({points:line,device:data.devices[i]}))
     redraw()
   })
 }
 function remove() {
-  if (!window.confirm('删除本页轨迹和转写文本？此操作无法撤销。')) return
+  if (!window.confirm('删除本页轨迹、转写文本及标注历史？此操作无法撤销。')) return
   run(async()=>{ await request('/'+selected.value,{method:'DELETE'}); reset(); await refresh() })
 }
 function leave(e:BeforeUnloadEvent) {
@@ -183,7 +190,9 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',leave);cancelAnim
 </script>
 
 <template>
-  <main class="ink">
+  <Review v-if="reviewing" :ink="reviewing" :base="base+'/'+selected" :language="language"
+    :title="title" @close="reviewing='';load(selected)" />
+  <main v-show="!reviewing" class="ink">
     <button :disabled="busy || active" @click="discard() && emit('close')">← 返回笔迹档案</button>
     <div class="row"><h1>在线书写</h1><button :disabled="locked" @click="discard() && reset()">＋ 新一页</button></div>
     <p>{{ title }}</p>
@@ -227,7 +236,9 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',leave);cancelAnim
           <button class="primary" :disabled="locked || !count || !text.trim() || !consent">保存轨迹</button>
         </form>
         <div class="row" v-else>
-          <a :href="base+'/'+selected+'?download=true'" download>下载 JSONL</a>
+          <button :disabled="locked" @click="reviewing=pad!.toDataURL()">文字校对</button>
+          <small v-if="excluded">已排除，暂停导出</small>
+          <a v-else :href="base+'/'+selected+'?download=true'" download>下载 JSONL</a>
           <button class="danger" :disabled="locked" @click="remove">删除轨迹</button>
         </div>
       </section>

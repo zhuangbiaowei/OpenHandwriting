@@ -93,6 +93,7 @@ class SegmentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v4_migration(self):
         with closing(sqlite3.connect(Path(self.folder)/"studio.sqlite3")) as db, db:
+            db.execute("DROP TABLE annotations")
             db.execute("DROP TABLE segments")
             db.execute("UPDATE studio_meta SET value='4' WHERE key='db_version'")
         async with running_client(self.folder) as client:

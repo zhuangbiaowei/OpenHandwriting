@@ -65,7 +65,7 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.get(url)).json()["name"], "林林")
             self.assertEqual((await client.get(url + "/profiles")).json()[0]["style"], "메모")
         with closing(sqlite3.connect(Path(self.folder) / "studio.sqlite3")) as db:
-            self.assertEqual(dict(db.execute("SELECT * FROM studio_meta")), {"db_version": "5", "old": "kept"})
+            self.assertEqual(dict(db.execute("SELECT * FROM studio_meta")), {"db_version": "6", "old": "kept"})
 
     async def test_languages_styles_and_duplicates(self):
         async with running_client(self.folder) as client:

@@ -2,6 +2,8 @@
 import { onMounted, ref } from 'vue'
 
 import SegmentEditor from './SegmentEditor.vue'
+import Review from './Review.vue'
+const reviewing = ref<Original>()
 const editing = ref<Original>()
 
 interface Original {
@@ -14,7 +16,7 @@ interface Original {
   sha256: string
   created_at: string
 }
-const props = defineProps<{ base: string; title: string }>()
+const props = defineProps<{ base: string; title: string; language:string }>()
 const emit = defineEmits<{ close: []; busy: [value:boolean] }>()
 const images = ref<Original[]>([])
 const source = ref<'scan' | 'photo'>('scan')
@@ -98,7 +100,9 @@ async function remove() {
 </script>
 
 <template>
-  <SegmentEditor v-if="editing" :base="base+'/'+editing.id+'/segments'" :name="editing.filename"
+  <Review v-if="reviewing" :base="base+'/'+reviewing.id" :title="reviewing.filename"
+    :language="language" @close="reviewing=undefined;lock(false)" />
+  <SegmentEditor v-else-if="editing" :base="base+'/'+editing.id+'/segments'" :name="editing.filename"
     @close="editing=undefined;lock(false)" />
   <main v-else class="originals">
     <button :disabled="working" @click="emit('close')">← 返回笔迹档案</button>
@@ -127,6 +131,7 @@ async function remove() {
           <small>{{ item.source==='scan'?'扫描件':'照片' }} · {{ item.width }} × {{ item.height }} px</small>
         </button>
         <button class="primary" :disabled="working" @click="editing=item;lock(true)">处理与切分</button>
+        <button :disabled="working" @click="reviewing=item;lock(true)">文字校对</button>
         <footer><a :href="base+'/'+item.id" download>下载原件</a>
           <button :disabled="working" @click="show(item)">查看</button></footer>
       </article>
@@ -139,7 +144,7 @@ async function remove() {
         <small>{{ current.size.toLocaleString() }} 字节 · {{ current.created_at }} UTC</small>
         <small>SHA-256　{{ current.sha256 }}</small>
         <p role="alert" v-if="deleteError">{{ deleteError }}</p>
-        <p v-if="confirming">将删除本档案中的原件、缩略图及记录，无法撤销。</p>
+        <p v-if="confirming">将删除本档案中的原件、缩略图、标注及修订历史，无法撤销。</p>
         <footer v-if="confirming">
           <button :disabled="working" @click="confirming=false">取消</button>
           <button :disabled="working" class="primary remove" @click="remove">确认删除</button>
