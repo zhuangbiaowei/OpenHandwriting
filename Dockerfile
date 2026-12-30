@@ -7,6 +7,7 @@ RUN npm run build
 
 FROM python:3.12-slim-bookworm
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim tesseract-ocr-jpn tesseract-ocr-kor tesseract-ocr-ara && rm -rf /var/lib/apt/lists/*
 ENV OH_DATA_DIR=/data PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && mkdir -m 700 /data && chown 10001:10001 /data

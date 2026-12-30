@@ -100,3 +100,27 @@ class SegmentTests(unittest.IsolatedAsyncioTestCase):
         async with running_client(self.folder) as client:
             self.assertEqual((await client.get(self.url)).content,self.raw)
             self.assertEqual((await client.get(self.path)).status_code,200)
+
+    async def test_suggest_layout_read_only(self):
+        url = self.path+"/suggest?revision=0&layout=true"
+        res = await self.client.post(url,json=dict(revision=0,settings={},crop=[5,10,60,50],regions=[]))
+        self.assertEqual(res.status_code,200,res.text)
+        self.assertEqual(res.json()["lines"][0]["box"],[8,19,42,31])
+        self.assertEqual((await self.client.get(self.path)).json()["recipe"]["regions"],[])
+        self.assertEqual((await self.client.post(self.path+"/suggest?revision=1")).status_code,409)
+        self.assertEqual((await self.client.post(url+"&region=bad")).status_code,404)
+
+    async def test_suggest_region_language(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        await self.client.put(self.path,json=self.recipe)
+        url = self.path+"/suggest?revision=1&region=a"
+        raw = "5\t1\t1\t1\t1\t1\t1\t2\t8\t7\t94.5\t朝\n".encode()
+        with patch("backend.ocr.subprocess.run",return_value=CompletedProcess([],0,raw)) as run:
+            r = await self.client.post(url)
+            self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(r.json()["lines"],[dict(box=[46,10,54,17],confidence=94.5,text="朝")])
+            self.assertIn("jpn",run.call_args.args[0])
+            self.assertEqual(Image.open(BytesIO(run.call_args.kwargs["input"])).size,(20,37))
+        with patch("backend.ocr.subprocess.run",side_effect=FileNotFoundError):
+            self.assertEqual((await self.client.post(url)).status_code,503)

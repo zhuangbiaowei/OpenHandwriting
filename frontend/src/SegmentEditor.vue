@@ -64,6 +64,22 @@ async function load(){
   accept(result)
   ready.value=true
 }
+function suggest(layout:boolean){
+  run(async()=>{
+    const result:{lines:{box:Box}[]} = await (await request(
+      '/suggest?revision='+data.value.revision+'&layout='+layout,'POST',data.value)).json()
+    const existing=data.value.regions.filter(r=>r.kind==='line')
+    const fresh=result.lines.filter(({box:b})=>!existing.some(({box:a})=>
+      Math.max(a[0],b[0])<Math.min(a[2],b[2]) && Math.max(a[1],b[1])<Math.min(a[3],b[3])))
+    if(!fresh.length){note.value='没有找到新的行，请调整参数或手动框选。';return}
+    if(data.value.regions.length+fresh.length>2000)throw Error('选区过多，请先裁边。')
+    remember()
+    for(const {box} of fresh)data.value.regions.push({id:crypto.randomUUID(),kind:'line',box,parent:null})
+    selected.value=data.value.regions.at(-1)!.id
+    replace.value=false
+    note.value='新增 '+fresh.length+' 个候选行，跳过 '+(result.lines.length-fresh.length)+' 个重叠行。可撤销，核对后保存。'
+  })
+}
 function remember(){
   undo.value.push(JSON.stringify(data.value))
   if(undo.value.length>40)undo.value.shift()
@@ -175,7 +191,7 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',leave);URL.revoke
       <button class="primary" :disabled="locked||changed||!dirty" @click="save">保存切分</button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p role="status">{{ busy?'正在处理…':changed?'参数已改变，请应用预览后再保存。':dirty?'有未保存的修改':note }}</p>
+    <p role="status">{{ busy?'正在处理…':changed?'参数已改变，请应用预览后再保存。':note||(dirty?'有未保存的修改':'') }}</p>
     <fieldset :disabled="locked" class="toolbar">
       <label>顺时针 ° <input type="number" min="-360" max="360" step="0.1" v-model.number="options.angle"></label>
       <button @click="options.angle=(options.angle+90)%360">↻ 90°</button>
@@ -185,6 +201,8 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',leave);URL.revoke
       <label v-if="options.mode==='binary'">阈值 <input type="number" min="1" max="254" v-model.number="options.threshold"></label>
       <label><input type="checkbox" v-model="options.contrast">增强对比</label>
       <label><input type="checkbox" v-model="options.denoise">中值去噪</label>
+      <button :disabled="changed" @click="suggest(false)">OCR 分行</button>
+      <button :disabled="changed" @click="suggest(true)">空白分行</button>
       <button @click="options=defaults()">默认参数</button>
       <button class="primary" :disabled="!changed" @click="apply">应用预览</button>
     </fieldset>

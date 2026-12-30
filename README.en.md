@@ -47,3 +47,5 @@ Initial priorities are local processing, pagination, natural variation in repeat
 We welcome test sentences cleared for public use, layout rules, dataset licensing notes and reproducible model comparisons. For a new language, include a typical sentence, a difficult counterexample and a native-speaker review method. Keep private manuscripts, signatures and personal models out of public repositories.
 
 [Local dataset conversion and five source examples (Chinese)](docs/public-datasets.md)
+
+[Optional local OCR with Tesseract 5 and manual review (Chinese guide)](docs/development.md#oh-013-本地-ocr-和辅助切分)

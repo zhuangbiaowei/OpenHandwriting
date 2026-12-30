@@ -3,6 +3,7 @@ import json
 import math
 from io import BytesIO
 from .annotations import check_removed
+from .ocr import SLOTS, suggest
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
@@ -157,6 +158,31 @@ def segment_routes(session, check):
         with session() as conn:
             image, _ = read(conn,wid,pid,oid)
         return render(image, settings, preview=True)
+
+    @router.post("/suggest")
+    def suggestions(wid: str, pid: str, oid: str, response: Response, revision: int,
+                    region: str | None = None, layout: bool = False, preview: Recipe | None = None):
+        response.headers.update(HEADERS)
+        if not SLOTS.acquire(blocking=False):
+            raise HTTPException(429, "识别任务繁忙，请稍后重试。")
+        try:
+            with session() as conn:
+                image, saved = read(conn,wid,pid,oid)
+                language = conn.execute("SELECT language FROM profiles WHERE profile_id=?", (pid,)).fetchone()[0]
+            if saved.revision != revision or (preview and preview.revision != revision):
+                raise HTTPException(409, "切分已变化，请重新打开。")
+            recipe = preview or saved
+            size = describe(image,recipe)["size"]
+            box = recipe.crop or [0,0,*size]
+            mode = "layout" if layout else "page"
+            if region is not None:
+                selected = next((item for item in recipe.regions if item.id==region),None)
+                if not selected:
+                    raise HTTPException(404, "选区不存在。")
+                box,mode = selected.box,selected.kind
+            return suggest(render(image,recipe.settings,box).body,language,box,mode)
+        finally:
+            SLOTS.release()
 
     @router.put("")
     def save(wid: str, pid: str, oid: str, recipe: Recipe):

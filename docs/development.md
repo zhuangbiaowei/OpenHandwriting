@@ -189,3 +189,23 @@ GET /api/writers/{wid}/profiles/{pid}/samples 返回当前档案的样本清单�
 ## OH-011 公开数据集转换
 
 参见[转换命令、授权条件与索引示例](public-datasets.md)。
+
+## OH-013 本地 OCR 和辅助切分
+
+本机安装 Tesseract 5 和档案语言对应的语言包。Ubuntu / Debian 示例（只使用中文时可仅装前两项）。
+
+```sh
+sudo apt install tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng tesseract-ocr-jpn tesseract-ocr-kor tesseract-ocr-ara
+tesseract --list-langs
+```
+
+确认可见 chi_sim、eng、jpn、kor、ara 中所需的语言。自定义语言包位置可在启动前设置 TESSDATA_PREFIX 指向含 traineddata 的目录。Dockerfile 已加入五种语言包，更新后须重建镜像。没有引擎时仍可手动标注或使用空白分行。
+
+1. 手稿原件 → 处理与切分。先校正方向、裁边和对比度，应用预览。单栏横排页面可以尝试「OCR 分行」或「空白分行」。前者依赖文字识别，后者根据横向空白定位。多栏请先裁出一栏，采集表要避开印刷提示。竖排、连笔、跨行笔画可能需要手工框选。
+2. 新增行框会跳过与已有行重叠的候选。检查行框，按需重画、删除或撤销，点击「保存切分」。不会写入转写。处理过程仅调用本机程序，语言由当前档案决定。
+3. 返回原件 → 文字校对 → 选择整页、行、词或单字 → 本地 OCR 识别。无需预先切分即可识别整页。查看候选和最低行均分，再点「填入转写框」。核对后保存草稿或确认文字。已有文字会提示是否替换。评分为引擎词分数的行内平均值，不代表实际准确率。
+4. Tesseract 在此作为印刷体基线。手写识别能力尚未通过真人评测，尤其要检查韩文空格、阿拉伯文附标及中日混排。识别超时（45 秒）请缩小范围。每个服务进程最多并发处理两次请求。
+
+接口为原件下 POST segments/suggest?revision=当前切分版本。可传 region 选区编号，或 layout=true 对当前页按空白分行。可选请求体为编辑器的临时 Recipe。返回 text 及 lines，各行包含 text、confidence 和处理后全页坐标 box。只读，不保存候选。
+
+安装五语包后可用 `python -m tools.check_ocr ~/synthetic.zip` 复测 [OH-012 合成包](pilot.md)。脚本裁去合成标记，分别报告两种方法的行数和整页转写是否完全一致。退出状态只检查五语均有输出且行数匹配。

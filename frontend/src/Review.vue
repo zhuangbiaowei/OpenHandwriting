@@ -42,7 +42,27 @@ async function run(task:()=>Promise<void>){
   error.value=message.value=''
   try{await task()}catch(e){error.value=(e as Error).message}finally{busy.value=false}
 }
+const candidate=ref<{text:string;lines:{confidence:number}[]}>()
+function recognize(){
+  run(async()=>{
+    candidate.value=undefined
+    const params=new URLSearchParams({revision:String(version.value)})
+    if(active.value.target.startsWith('r-'))params.set('region',active.value.target.slice(2))
+    const res=await fetch(props.base+'/segments/suggest?'+params,{method:'POST',cache:'no-store'})
+    const result=await res.json()
+    if(!res.ok)throw Error(result.detail||'识别失败')
+    if(!result.text)throw Error('未识别到文字，请调整图像或手工转写。')
+    candidate.value=result
+  })
+}
+function useCandidate(){
+  if(candidate.value && (!text.value||confirm('用识别结果替换输入框中的文字？保存前不会修改历史记录。'))){
+    text.value=candidate.value.text
+    candidate.value=undefined
+  }
+}
 function choose(i:number){
+  candidate.value=undefined
   if(i!==index.value){loaded.value=false;zoom.value=1}
   index.value=i
   text.value=active.value.text
@@ -64,6 +84,7 @@ function save(status:Exclude<keyof typeof states,'pending'>){
     const result=await request('/'+item.target,'PUT',{
       text:text.value,note:note.value,status,revision:item.revision,segment_revision:version.value
     })
+    candidate.value=undefined
     Object.assign(item,{status,revision:result.revision,text:text.value,note:note.value,stale:false})
     showHistory.value=false
     if(status!=='draft' && left.value){
@@ -115,6 +136,15 @@ onBeforeUnmount(()=>window.removeEventListener('beforeunload',leave))
         <p v-if="active.stale" role="alert">切分或处理参数已改变。已保留旧文字，请重新核对。</p>
         <p v-if="ink" dir="auto">采集原文　<bdi>{{ originalText }}</bdi></p>
         <fieldset :disabled="busy">
+          <template v-if="!ink">
+            <button :disabled="!loaded" @click="recognize">{{busy?'处理中…':'本地 OCR 识别'}}</button>
+            <div v-if="candidate" class="suggestion">
+              <small>候选 {{candidate.lines.length}} 行 · 最低行均分 {{Math.min(...candidate.lines.map(l=>l.confidence))}} / 100 · 请逐字核对</small>
+              <p :lang="language" dir="auto">{{candidate.text}}</p>
+              <button @click="useCandidate">填入转写框</button>
+              <button @click="candidate=undefined">放弃候选</button>
+            </div>
+          </template>
           <label>转写文字
             <textarea v-model="text" :lang="language" :dir="language==='ar'?'rtl':'auto'"
               rows="3" maxlength="20000" placeholder="按原稿输入，保留标点、换行和空格"></textarea>
@@ -157,6 +187,8 @@ onBeforeUnmount(()=>window.removeEventListener('beforeunload',leave))
 </template>
 
 <style scoped>
+.suggestion{padding:12px;border:1px solid #b6d4cc;border-radius:10px;background:#f1faf7;margin:10px 0}
+.suggestion p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto;font-size:19px}
 .review{max-width:1300px;margin:auto;padding:24px 4%}
 .desk{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px}
 section{min-width:0;background:white;border:1px solid #d8dfda;border-radius:14px;padding:16px}
