@@ -112,9 +112,14 @@ def ink_routes(session):
         headers = {"Cache-Control": "no-store"}
         if download and annotation and annotation["status"] == "excluded":
             raise HTTPException(409, "已排除的轨迹不能导出。")
-        if annotation and annotation["status"] == "confirmed":
+        if download or (annotation and annotation["status"] == "confirmed"):
             sample = json.loads(row["sample"])
-            sample.update(text=annotation["text"], scripts=scripts(annotation["text"]), reviewed=True)
+            if download and "image" in sample:
+                raise HTTPException(409, "此记录包含附件，请使用档案的导出数据集功能。")
+            if not annotation or annotation["status"] != "confirmed":
+                sample.update(reviewed=False, split="pending")
+            else:
+                sample.update(text=annotation["text"], scripts=scripts(annotation["text"]), reviewed=True)
             row = {"sample":json.dumps(sample,ensure_ascii=False), "devices":row["devices"]}
         if download:
             headers["Content-Disposition"] = f'attachment; filename="ink-{sid}.jsonl"'

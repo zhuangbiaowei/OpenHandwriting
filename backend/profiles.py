@@ -11,6 +11,7 @@ from .originals import image_routes
 from .ink import ink_routes
 from .annotations import annotation_routes
 from .samples import sample_routes
+from .datasets import dataset_routes
 
 
 class Details(BaseModel):
@@ -145,4 +146,5 @@ def routes(db: Path):
     router.include_router(ink_routes(session))
     router.include_router(annotation_routes(session))
     router.include_router(sample_routes(session))
+    router.include_router(dataset_routes(session))
     return router

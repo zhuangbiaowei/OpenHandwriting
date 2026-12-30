@@ -12,6 +12,7 @@ from .originals import migrate_images
 from .ink import migrate_ink
 from .segments import migrate_segments
 from .annotations import migrate_annotations
+from .datasets import migrate_datasets
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "frontend/dist"
@@ -32,17 +33,19 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                          "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             conn.execute("INSERT OR IGNORE INTO studio_meta VALUES ('db_version', '1')")
             version_row = conn.execute("SELECT value FROM studio_meta WHERE key='db_version'").fetchone()
-            if version_row not in (("4",), ("5",), ("6",)):
+            if version_row not in (("4",), ("5",), ("6",), ("7",)):
                 migrate(conn)
                 migrate_images(conn)
                 migrate_ink(conn)
-            if version_row not in (("5",), ("6",)):
+            if version_row not in (("5",), ("6",), ("7",)):
                 migrate_segments(conn)
-            if version_row != ("6",):
+            if version_row not in (("6",), ("7",)):
                 migrate_annotations(conn)
+            if version_row != ("7",):
+                migrate_datasets(conn)
         yield
 
-    api = FastAPI(title="OpenHandwriting Studio", version="0.6.0", lifespan=lifespan,
+    api = FastAPI(title="OpenHandwriting Studio", version="0.7.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
 
     @api.get("/api/health")
@@ -52,7 +55,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 row = conn.execute("SELECT value FROM studio_meta WHERE key='db_version'").fetchone()
         except sqlite3.Error:
             row = None
-        if row != ("6",):
+        if row != ("7",):
             raise HTTPException(status_code=503, detail="SQLite unavailable or incompatible")
         return {"status": "ok", "database": "sqlite", "schema_version": version}
 

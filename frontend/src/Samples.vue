@@ -59,11 +59,14 @@ async function refresh(){
   finally{ loading.value=false }
 }
 interface Point {x:number;y:number;pressure?:number}
-function draw(lines:Point[][]){
+function draw({trajectory:lines,region_px:[,,w,h]}:{trajectory:Point[][];region_px:number[]}){
   const canvas=document.createElement('canvas')
   canvas.width=1200
   canvas.height=600
   const ctx=canvas.getContext('2d')!
+  const scale=Math.min(1200/w,600/h)
+  ctx.translate((1200-w*scale)/2,(600-h*scale)/2)
+  ctx.scale(scale,scale)
   ctx.strokeStyle='#163a35'
   ctx.lineCap='round'
   for(const line of lines){
@@ -82,7 +85,7 @@ async function open(s:Sample){
   loading.value=true
   error.value=''
   try{
-    ink.value=s.source==='canvas'?draw((await get(path(s))).sample.trajectory):''
+    ink.value=s.source==='canvas'?draw((await get(path(s))).sample):''
     selected.value=s
   }catch(e){error.value=(e as Error).message}
   finally{loading.value=false}

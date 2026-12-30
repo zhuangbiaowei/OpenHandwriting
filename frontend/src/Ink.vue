@@ -4,10 +4,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Review from './Review.vue'
 const reviewing = ref('')
 const excluded = ref(false)
+const attached = ref(false)
 interface Point { x:number; y:number; t_ms:number; pressure?:number; tilt_x?:number; tilt_y?:number }
 interface Stroke { device:string; points:Point[] }
 interface Entry { id:string; text:string; strokes:number; points:number; created_at:string }
-interface RecordData { sample:{trajectory:Point[][]; text:string; style:string}; devices:string[] }
+interface RecordData { sample:{image?:string;region_px:number[];trajectory:Point[][]; text:string; style:string}; devices:string[] }
 const props = defineProps<{base:string; title:string; language:string}>()
 const emit = defineEmits<{close:[]}>()
 const pad = ref<HTMLCanvasElement>()
@@ -104,6 +105,7 @@ function undo(redo=false) {
 }
 function reset() {
   excluded.value=false
+  attached.value=false
   strokes=[]
   undone=[]
   selected.value=text.value=message.value=error.value=''
@@ -170,11 +172,16 @@ function load(id:string) {
     reset()
     selected.value=id
     excluded.value=(await (await request('/'+id+'/annotations')).json()).items[0].status==='excluded'
+    attached.value=!!data.sample.image
     text.value=data.sample.text
     const entry=entries.value.find(item=>item.id===id)
     if(entry)entry.text=data.sample.text
     message.value='只读 · 采集时风格：'+data.sample.style
-    strokes=data.sample.trajectory.map((line,i)=>({points:line,device:data.devices[i]}))
+    const [,,w,h]=data.sample.region_px
+    const scale=Math.min(width/w,height/h)
+    strokes=data.sample.trajectory.map((line,i)=>({device:data.devices[i],points:line.map(p=>({
+      ...p,x:(width-w*scale)/2+p.x*scale,y:(height-h*scale)/2+p.y*scale
+    }))}))
     redraw()
   })
 }
@@ -238,6 +245,7 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',leave);cancelAnim
         <div class="row" v-else>
           <button :disabled="locked" @click="reviewing=pad!.toDataURL()">文字校对</button>
           <small v-if="excluded">已排除，暂停导出</small>
+          <small v-else-if="attached">含图片附件，请从档案导出数据集</small>
           <a v-else :href="base+'/'+selected+'?download=true'" download>下载 JSONL</a>
           <button class="danger" :disabled="locked" @click="remove">删除轨迹</button>
         </div>

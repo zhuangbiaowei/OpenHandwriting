@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import './style.css'
+import Dataset from './Dataset.vue'
 import Samples from './Samples.vue'
 import Ink from './Ink.vue'
 import Originals from './Originals.vue'
@@ -15,6 +16,11 @@ type Language = keyof typeof languages
 interface Profile { ink_count: number; original_count: number; profile_id: string; language: Language; style: string; notes: string }
 const writers = ref<Writer[]>([])
 const profiles = ref<Profile[]>([])
+const transfer=ref<{path?:string;title?:string}>()
+function finishTransfer(writer?:string){
+  transfer.value=undefined
+  if(writer){search.value='';reload(writer)}
+}
 const browsing = ref<Profile>()
 const ink = ref<Profile>()
 const gallery = ref<Profile>()
@@ -109,11 +115,12 @@ onMounted(() => reload())
       <rect width="32" height="32" rx="9" fill="#214f43"/>
       <path d="M5 22Q15 3 17 8T9 23Q25 9 20 19T27 17" fill="none" stroke="white" stroke-width="2"/>
     </svg>OpenHandwriting <i>Studio</i></strong>
-    <button class="status" :disabled="busy || uploading || !!ink || !!browsing" @click="reload()">
+    <button class="status" :disabled="busy || uploading || !!ink || !!browsing || !!transfer" @click="reload()">
       {{ busy ? '检查中…' : error ? '连接异常' : '● 本地 SQLite · 数据规范 v' + version }}　↻ 重新检查
     </button>
   </header>
   <div v-if="error" role="alert">{{ error }}</div>
+  <Dataset v-else-if="transfer" v-bind="transfer" @close="finishTransfer"/>
   <Samples v-else-if="browsing" :base="'/api/writers/'+selected+'/profiles/'+browsing.profile_id"
     :title="[current?.name,languages[browsing.language][0],browsing.style].join(' / ')" :language="browsing.language"
     @close="browsing=undefined" />
@@ -131,6 +138,7 @@ onMounted(() => reload())
       <div class="row"><h2>书写者 · {{ writers.length }}</h2>
         <button class="add" :disabled="busy" @click="open('书写者','新建')">＋ 新建书写者</button>
       </div>
+      <button :disabled="busy" @click="transfer={}">导入数据集</button>
       <input type="search" v-model="search" placeholder="搜索昵称或 ID" aria-label="搜索书写者">
       <div class="list">
         <button v-for="w in results" :key="w.writer_id" :aria-pressed="w.writer_id === selected"
@@ -162,6 +170,8 @@ onMounted(() => reload())
           <button @click="browsing=p">样本与覆盖率</button>
           <button @click="ink=p">在线书写 · {{ p.ink_count }} 页</button>
           <button @click="gallery=p">手稿原件 · {{ p.original_count }} 张</button>
+          <button @click="transfer={path:'/api/writers/'+selected+'/profiles/'+p.profile_id+'/dataset',
+            title:[current.name,languages[p.language][0],p.style].join(' / ')}">导出数据集</button>
           <footer><button class="primary sheet" @click="templateProfile = p">采样模板</button>
             <button @click="open('档案','编辑',p)">编辑</button>
             <button class="danger" @click="open('档案','删除',p)">删除</button></footer>

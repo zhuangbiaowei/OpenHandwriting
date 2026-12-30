@@ -103,6 +103,7 @@ class AnnotationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_migrate_5(self):
         with closing(sqlite3.connect(Path(self.folder)/"studio.sqlite3")) as db, db:
+            db.execute("DROP TABLE dataset_meta")
             db.execute("DROP TABLE annotations")
             db.execute("UPDATE studio_meta SET value='5' WHERE key='db_version'")
         async with running_client(self.folder) as client:
