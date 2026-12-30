@@ -84,6 +84,7 @@ class OriginalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_v2_migration(self):
         with closing(sqlite3.connect(Path(self.folder) / "studio.sqlite3")) as db, db:
+            db.execute("DROP TABLE ink")
             db.execute("DROP TABLE originals")
             db.execute("UPDATE studio_meta SET value='2' WHERE key='db_version'")
         async with running_client(self.folder) as client:

@@ -4,7 +4,7 @@ English · [中文](README.md)
 
 Write a new article in your own hand. Upload a few pages of old notes or write a short passage from a prompt. The system will learn habits such as letter shapes, joins and line spacing, then lay out your text as a handwritten document.
 
-**Early prototype.** Manage local profiles and original scans or photos, print sampling worksheets in five languages and validate sample manifests. Handwriting generation and trained models are pending. The license remains undecided.
+**Early prototype.** Manage local profiles and original scans or photos, print sampling worksheets in five languages, capture and replay pen strokes, and validate sample manifests. Handwriting generation and trained models are pending. The license remains undecided.
 
 [Local development guide, Chinese](docs/development.md) · FastAPI, SQLite, Vue 3, TypeScript
 

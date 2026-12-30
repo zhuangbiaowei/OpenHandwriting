@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from .originals import image_routes
+from .ink import ink_routes
 
 
 class Details(BaseModel):
@@ -55,7 +56,7 @@ def routes(db: Path):
         except sqlite3.IntegrityError as exc:
             if exc.sqlite_errorname == "SQLITE_CONSTRAINT_UNIQUE":
                 raise HTTPException(409, "该语言已有同名风格，请换一个名称。") from exc
-            raise HTTPException(409, "仍有关联记录，请先处理下属档案或原件。") from exc
+            raise HTTPException(409, "仍有关联记录，请先处理下属档案、原件或轨迹。") from exc
         except sqlite3.OperationalError as exc:
             raise HTTPException(503, "本地数据库暂不可用。") from exc
 
@@ -103,7 +104,10 @@ def routes(db: Path):
         with session() as conn:
             writer(conn, wid)
             return [dict(row) for row in conn.execute(
-                "SELECT p.*, (SELECT COUNT(*) FROM originals o WHERE o.profile_id=p.profile_id) AS original_count FROM profiles p WHERE writer_id=? ORDER BY p.rowid", (wid,))]
+                """SELECT p.*,
+                    (SELECT COUNT(*) FROM originals o WHERE o.profile_id=p.profile_id) AS original_count,
+                    (SELECT COUNT(*) FROM ink i WHERE i.profile_id=p.profile_id) AS ink_count
+                    FROM profiles p WHERE writer_id=? ORDER BY p.rowid""", (wid,))]
 
     @router.post("/{wid}/profiles", status_code=201)
     def create_profile(wid: str, data: Profile):
@@ -121,9 +125,10 @@ def routes(db: Path):
     def edit_profile(wid: str, pid: str, data: Profile):
         with session() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            if conn.execute("""SELECT 1 FROM profiles p JOIN originals o ON o.profile_id=p.profile_id
-                WHERE p.writer_id=? AND p.profile_id=? AND p.language<>?""", (wid, pid, data.language)).fetchone():
-                raise HTTPException(409, "已有原件，不能更改档案语言。")
+            if conn.execute("""SELECT 1 FROM profiles p WHERE p.writer_id=? AND p.profile_id=?
+                AND p.language<>? AND (EXISTS (SELECT 1 FROM originals WHERE profile_id=p.profile_id)
+                OR EXISTS (SELECT 1 FROM ink WHERE profile_id=p.profile_id))""", (wid, pid, data.language)).fetchone():
+                raise HTTPException(409, "已有原件或轨迹，不能更改档案语言。")
             return one(conn.execute("""UPDATE profiles SET language=?,style=?,notes=?
                 WHERE writer_id=? AND profile_id=? RETURNING *""",
                                     (data.language, data.style, data.notes, wid, pid)))
@@ -135,4 +140,5 @@ def routes(db: Path):
                              (wid, pid)))
 
     router.include_router(image_routes(session))
+    router.include_router(ink_routes(session))
     return router
