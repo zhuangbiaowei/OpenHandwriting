@@ -1,0 +1,14 @@
+**
+!LICENSE
+!requirements.txt
+!backend/*.py
+!tools/validate.py
+!schemas/sample.schema.json
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig.json
+!frontend/index.html
+!frontend/vite.config.ts
+!frontend/src/*.ts
+!frontend/src/*.vue
+!frontend/src/*.css

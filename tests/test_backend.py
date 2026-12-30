@@ -20,6 +20,13 @@ async def running_client(folder):
 
 
 class BackendTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cross_site_write(self):
+        with TemporaryDirectory() as folder:
+            async with running_client(folder) as client:
+                r = await client.post("/api/writers", json={"name": "example"},
+                                      headers={"Sec-Fetch-Site": "cross-site"})
+                self.assertEqual(r.status_code, 403)
+
     async def test_restart_and_schema(self):
         with TemporaryDirectory() as folder:
             for _ in range(2):
@@ -65,6 +72,9 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.get(url)).json()["name"], "林林")
             self.assertEqual((await client.get(url + "/profiles")).json()[0]["style"], "메모")
         with closing(sqlite3.connect(Path(self.folder) / "studio.sqlite3")) as db:
+            snapshot, = Path(self.folder).glob("before-v1-*.sqlite3")
+            with closing(sqlite3.connect(snapshot)) as original:
+                self.assertEqual(dict(original.execute("SELECT * FROM studio_meta")), {"db_version":"1", "old":"kept"})
             self.assertEqual(dict(db.execute("SELECT * FROM studio_meta")), {"db_version": "7", "old": "kept"})
 
     async def test_languages_styles_and_duplicates(self):

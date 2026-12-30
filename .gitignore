@@ -10,3 +10,9 @@ dist/
 *.db*
 datasets/
 .DS_Store
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.jsonl
+!examples/samples.jsonl

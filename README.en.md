@@ -4,9 +4,21 @@ English · [中文](README.md)
 
 Write a new article in your own hand. Upload a few pages of old notes or write a short passage from a prompt. The system will learn habits such as letter shapes, joins and line spacing, then lay out your text as a handwritten document.
 
-**Early prototype.** Manage local profiles, preprocess and segment scans or photos, print sampling worksheets in five languages, capture and replay pen strokes, review transcriptions with revision history, browse samples, measure character coverage against templates or custom text, and validate, import and export OH-001 datasets. Handwriting generation and trained models are pending. The license remains undecided.
+**Early prototype.** Manage local profiles, preprocess and segment scans or photos, print sampling worksheets in five languages, capture and replay pen strokes, review transcriptions with revision history, browse samples, measure character coverage against templates or custom text, and validate, import and export OH-001 datasets. Handwriting generation and trained models are pending.
 
 [Local development guide, Chinese](docs/development.md) · [Dataset exchange, Chinese](docs/dataset-exchange.md) · FastAPI, SQLite, Vue 3, TypeScript
+
+## Studio v0.1.0 quick start
+
+On Linux or macOS, install Python 3.12, SQLite 3.35+, Node.js 22.12+ and npm. Run `./start.sh` from the repository root and open <http://127.0.0.1:8000/>. The first build needs internet access. Subsequent launches can run offline. Press Ctrl+C to stop.
+
+The interface is in Chinese. Create a writer and a language profile, upload a JPEG or PNG under 手稿原件, confirm the transcription in 文字校对 and open 样本与覆盖率 to inspect coverage.
+
+Alternatively, run `docker compose up --build` and stop with `docker compose down`. Docker uses a separate studio-data volume. It does not read native profiles automatically. Adding `-v` to the shutdown command deletes the volume.
+
+Before upgrading, stop Studio and back up .local or your custom OH_DATA_DIR outside the repository. Reuse the same directory to keep your profiles. Storage and backups are unencrypted. Keep this unauthenticated service local.
+
+The code uses the [Apache License 2.0](LICENSE). Manuscripts, strokes and exported datasets require separate permissions. Check full source images and metadata before sharing.
 
 ## What the first release aims to do
 
