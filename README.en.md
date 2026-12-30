@@ -4,7 +4,9 @@ English · [中文](README.md)
 
 Write a new article in your own hand. Upload a few pages of old notes or write a short passage from a prompt. The system will learn habits such as letter shapes, joins and line spacing, then lay out your text as a handwritten document.
 
-**The project is in the design phase.** This repository records requirements, candidate designs and validation plans. A data validator is available. Handwriting generation, trained models and quality guarantees are pending. The technology stack and open-source license remain undecided.
+**Early prototype.** The sample validator and local development environment are available. Handwriting generation and trained models are pending. The license remains undecided.
+
+[Local development guide, Chinese](docs/development.md) · FastAPI, SQLite, Vue 3, TypeScript
 
 ## What the first release aims to do
 

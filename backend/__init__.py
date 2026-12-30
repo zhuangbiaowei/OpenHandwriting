@@ -1,0 +1,1 @@
+"""OpenHandwriting Studio backend."""

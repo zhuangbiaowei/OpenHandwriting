@@ -1,0 +1,49 @@
+"""Local Studio API. Start with python -m uvicorn backend.main:app."""
+import json
+import os
+import sqlite3
+from contextlib import asynccontextmanager, closing
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "frontend/dist"
+
+
+def create_app(data_dir: Path | None = None) -> FastAPI:
+    folder = data_dir or Path(os.getenv("OH_DATA_DIR") or ROOT / ".local")
+    db = folder.expanduser().resolve() / "studio.sqlite3"
+    schema = json.loads((ROOT / "schemas/sample.schema.json").read_text(encoding="utf8"))
+    version = schema["properties"]["version"]["const"]
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS studio_meta "
+                         "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            conn.execute("INSERT OR IGNORE INTO studio_meta VALUES ('db_version', '1')")
+        yield
+
+    api = FastAPI(title="OpenHandwriting Studio", version="0.1.0", lifespan=lifespan,
+                  docs_url=None, redoc_url=None)
+
+    @api.get("/api/health")
+    def health():
+        try:
+            with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)) as conn:
+                row = conn.execute("SELECT value FROM studio_meta WHERE key='db_version'").fetchone()
+        except sqlite3.Error:
+            row = None
+        if row != ("1",):
+            raise HTTPException(status_code=503, detail="SQLite unavailable or incompatible")
+        return {"status": "ok", "database": "sqlite", "schema_version": version}
+
+    if (DIST / "index.html").is_file():
+        api.mount("/", StaticFiles(directory=DIST, html=True), name="studio")
+    return api
+
+
+app = create_app()
