@@ -29,3 +29,41 @@
 每种语言独立报告书写者人数、样本量、失败数和按书写者汇总的分布。盲评同时报告胜、负、难分的原始票数。五语平均值不能掩盖单语失败。未经授权调用其他档案、静默漏段、跨页重复和方向颠倒均阻止发布。其余质量阈值在试验集上确定，冻结后再运行独立测试。
 
 每份报告附模型与档案版本、配置、随机种子、测试句编号、错误分类和人工复核意见。公开报告只使用获准展示的案例。
+
+## OH-016 本地复现实验
+
+在 OH-015 上运行短句重排。默认使用三个种子，按语言和书写者分别汇总。离线命令调用本地临时 Studio，不访问日常数据库。报告含原文、作者编号、参考页编号、硬件信息及个人笔迹，工作目录放在仓库外。仅处理已获授权的本地材料。
+
+### 五语演示
+
+从源码根目录运行，先安装 requirements.txt。演示数据生成器需要 [OH-012 所列 Noto 字体和 RAQM](pilot.md)，评测已有参考包无需这些字体。
+
+```sh
+source .venv/bin/activate
+python -m tools.benchmark_demo ~/oh16
+cd_dir="$HOME/oh16"
+python -m tools.benchmark freeze "$cd_dir/reference.zip" "$cd_dir/cases.json" "$cd_dir/lock.json"
+python -m tools.benchmark run "$cd_dir/reference.zip" "$cd_dir/lock.json" "$cd_dir/run1"
+python -m tools.benchmark run "$cd_dir/reference.zip" "$cd_dir/lock.json" "$cd_dir/run2"
+python -m tools.benchmark compare "$cd_dir/run1" "$cd_dir/run2"
+```
+
+固定一份参考包重复使用，不要在两轮之间重新压缩。输出文件和目录须为新路径。合成演示每种语言一个虚拟作者、三张印刷体参考页、两条用例，其中一条刻意缺少一个单元。默认每轮 30 次，预期 15 次生成、15 次缺字。重复字在两份不同字重的样本间轮换。仅用于功能验收。
+
+### 换成个人样本
+
+从 Studio 导出只含已确认 reference 的 ZIP，准备 UTF-8 JSON 数组。示例中的三个档案字段必须与 manifest.jsonl 完全一致，id 在本次实验中唯一。
+
+```json
+[{"id":"cn-01","writer_id":"demo-zh-CN","language":"zh-CN","style":"synthetic-print","text":"山水山"}]
+```
+
+按以上步骤从 freeze 开始，可追加 `--seeds 0 1 2`。命令会固定用例、种子、参考包摘要及原页编号。仅允许参考包，拒绝 train、test 和 pending 混入。独立评测页须另外保存，仅将其目标正文写入用例表。人为核对是否存在同页重拍或派生样本泄漏。两档参考量需分别冻结和报告，使用相同目标和种子。当前 compare 仅用于相同冻结配置的复跑。
+
+### 结果复核
+
+- report.json 保存输入快照、运行环境、逐条结果和汇总。writer_id 为空的汇总行为语言合计。unit_match 按正文单元出现次数加权，HTTP 失败按零匹配计。render_rate 是出图比例。失败保留目标、种子、缺口或错误信息。成功项附 PNG、摘要及原清单样本编号。
+- 延迟从本地请求发出到收到响应，包括排版和 PNG 编码，不含结果落盘。p50、p95 包含失败请求。import_ms 单列。Linux 和 macOS 记录整个进程峰值常驻内存，含导入开销，其他系统为 null。当前仅测 CPU 单页排版，未测 GPU 和首行流式延迟。
+- compare 校验 PNG 文件，比较用例结果、样本来源和图片摘要，忽略耗时与人工复核，另列代码摘要是否相同。退出码 0 表示结果一致，1 表示有差异，2 表示输入异常。
+- 请让评阅者只看图片，在 review.json 相应文件名下把 null 改为实际读出的文字。空字符串表示整页未读出，null 表示尚未复核。执行 `python -m tools.benchmark score ~/oh16/run1 ~/oh16/scored.json`。原报告保持不变。
+- cer 按 NFC 字素计算，保留空格、标点和换行，以人工复核项的总编辑距离除以总参考长度。counts 区分替换、删除和插入，verified_exact 统计完全一致的复核项。没有人工转写时 cer 为 null。风格相似度与自然度另做盲评。
