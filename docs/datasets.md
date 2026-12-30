@@ -26,25 +26,36 @@
 
 ## 单条记录示例
 
-以下为虚构的本地行记录。实际授权凭据单独保存。
+以下为虚构的日文原页记录。完整父子关系见[五语示例](../examples/samples.jsonl)，字段约束见[数据规范](data-specification.md)。实际授权凭据单独保存。
 
 ```json
 {
-  "sample_id": "s-017",
-  "writer_id": "w-004",
+  "version": "0.1.0",
+  "sample_id": "page-ja",
+  "writer_id": "demo-ja",
   "language": "ja",
+  "scripts": [
+    "Hani",
+    "Hira",
+    "Kana"
+  ],
   "style": "daily",
-  "page_id": "p-003",
-  "region_px": [42, 80, 850, 144],
-  "text": "今日は晴れです。",
+  "page_id": "page-ja",
+  "granularity": "page",
+  "region_px": [
+    0,
+    0,
+    600,
+    200
+  ],
+  "text": "今日はハレ",
   "source": "scan",
+  "image": "page-ja.png",
   "reviewed": true,
-  "consent_ref": "local-007",
+  "consent_ref": "mock-ja",
   "split": "reference"
 }
 ```
-
-区域依次为左、上、右、下边界，原点在原图左上角。保留原始转写，规范化文本仅用于检索和比较。轨迹可另附时间及设备字段，缺失值不填零。
 
 ## 隔离与撤回
 

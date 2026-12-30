@@ -4,7 +4,7 @@ English · [中文](README.md)
 
 Write a new article in your own hand. Upload a few pages of old notes or write a short passage from a prompt. The system will learn habits such as letter shapes, joins and line spacing, then lay out your text as a handwritten document.
 
-**The project is in the design phase.** This repository records requirements, candidate designs and validation plans. No runnable software, trained models or quality guarantees are available yet. The technology stack and open-source license remain undecided.
+**The project is in the design phase.** This repository records requirements, candidate designs and validation plans. A data validator is available. Handwriting generation, trained models and quality guarantees are pending. The technology stack and open-source license remain undecided.
 
 ## What the first release aims to do
 
@@ -15,6 +15,8 @@ For example, a writer uploads Chinese meeting notes and English class notes, the
 Initial priorities are local processing, pagination, natural variation in repeated characters, and PNG and PDF export. Vector output, animation and physical devices depend on trajectory experiments.
 
 ## Reading guide
+
+[OH-001 data specification and validation guide, Chinese](docs/data-specification.md)
 
 | Question | Document |
 | --- | --- |

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenHandwriting Sample 0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "sample_id", "writer_id", "language", "scripts", "style",
+    "page_id", "granularity", "region_px", "text", "source", "reviewed", "consent_ref", "split"],
+  "properties": {
+    "version": {"const": "0.1.0"},
+    "sample_id": {"$ref": "#/$defs/id"},
+    "writer_id": {"$ref": "#/$defs/id"},
+    "language": {"enum": ["zh-CN", "zh", "en", "ja", "ko", "ar"]},
+    "scripts": {"type": "array", "uniqueItems": true, "minItems": 1,
+      "items": {"enum": ["Hani", "Latn", "Hira", "Kana", "Hang", "Arab", "Zyyy", "Zinh"]}},
+    "style": {"type": "string", "pattern": "\\S"},
+    "page_id": {"$ref": "#/$defs/id"},
+    "parent_id": {"$ref": "#/$defs/id"},
+    "granularity": {"enum": ["page", "line", "word", "character"]},
+    "region_px": {"type": "array", "minItems": 4, "maxItems": 4,
+      "items": {"type": "integer", "minimum": 0}},
+    "text": {"type": "string", "pattern": "\\S"},
+    "source": {"enum": ["scan", "photo", "tablet", "canvas"]},
+    "image": {"type": "string", "pattern": "^(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.](png|jpg|jpeg)$"},
+    "trajectory": {"type": "array", "minItems": 1,
+      "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/point"}}},
+    "reviewed": {"type": "boolean"},
+    "consent_ref": {"$ref": "#/$defs/id"},
+    "split": {"enum": ["train", "reference", "test", "pending"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"source": {"enum": ["scan", "photo"]}}},
+      "then": {"required": ["image"], "not": {"required": ["trajectory"]}},
+      "else": {"required": ["trajectory"]}
+    },
+    {
+      "if": {"properties": {"granularity": {"const": "page"}}},
+      "then": {"not": {"required": ["parent_id"]}},
+      "else": {"required": ["parent_id"]}
+    },
+    {
+      "if": {"properties": {"reviewed": {"const": false}}},
+      "then": {"properties": {"split": {"const": "pending"}}}
+    }
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
+    "point": {
+      "type": "object", "additionalProperties": false,
+      "required": ["x", "y", "t_ms"],
+      "properties": {
+        "x": {"type": "number", "minimum": 0},
+        "y": {"type": "number", "minimum": 0},
+        "t_ms": {"type": "number", "minimum": 0},
+        "pressure": {"type": "number", "minimum": 0, "maximum": 1},
+        "tilt_x": {"type": "number", "minimum": -90, "maximum": 90},
+        "tilt_y": {"type": "number", "minimum": -90, "maximum": 90}
+      }
+    }
+  }
+}
