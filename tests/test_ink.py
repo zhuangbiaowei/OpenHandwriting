@@ -89,6 +89,7 @@ class InkTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_upgrade_v3(self):
         with closing(sqlite3.connect(Path(self.folder) / "studio.sqlite3")) as db, db:
+            db.execute("DROP TABLE segments")
             db.execute("DROP TABLE ink")
             db.execute("UPDATE studio_meta SET value='3' WHERE key='db_version'")
         async with running_client(self.folder) as client:

@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
+from .segments import segment_routes
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 32_000_000
@@ -126,4 +127,5 @@ def image_routes(session):
             if not conn.execute("DELETE FROM originals WHERE profile_id=? AND id=?", (pid, oid)).rowcount:
                 raise HTTPException(404, "原件不存在。")
 
+    router.include_router(segment_routes(session, check))
     return router

@@ -56,7 +56,7 @@ def routes(db: Path):
         except sqlite3.IntegrityError as exc:
             if exc.sqlite_errorname == "SQLITE_CONSTRAINT_UNIQUE":
                 raise HTTPException(409, "该语言已有同名风格，请换一个名称。") from exc
-            raise HTTPException(409, "仍有关联记录，请先处理下属档案、原件或轨迹。") from exc
+            raise HTTPException(409, "仍有关联记录，请先处理下属档案、原件、切分记录或轨迹。") from exc
         except sqlite3.OperationalError as exc:
             raise HTTPException(503, "本地数据库暂不可用。") from exc
 

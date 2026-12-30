@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
+import SegmentEditor from './SegmentEditor.vue'
+const editing = ref<Original>()
+
 interface Original {
   id: string
   filename: string
@@ -95,7 +98,9 @@ async function remove() {
 </script>
 
 <template>
-  <main class="originals">
+  <SegmentEditor v-if="editing" :base="base+'/'+editing.id+'/segments'" :name="editing.filename"
+    @close="editing=undefined;lock(false)" />
+  <main v-else class="originals">
     <button :disabled="working" @click="emit('close')">← 返回笔迹档案</button>
     <div class="row">
       <h1>手稿原件 · {{ images.length }}</h1>
@@ -121,6 +126,7 @@ async function remove() {
           <b dir="auto">{{ item.filename }}</b>
           <small>{{ item.source==='scan'?'扫描件':'照片' }} · {{ item.width }} × {{ item.height }} px</small>
         </button>
+        <button class="primary" :disabled="working" @click="editing=item;lock(true)">处理与切分</button>
         <footer><a :href="base+'/'+item.id" download>下载原件</a>
           <button :disabled="working" @click="show(item)">查看</button></footer>
       </article>
