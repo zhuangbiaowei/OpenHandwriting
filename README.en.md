@@ -55,3 +55,5 @@ We welcome test sentences cleared for public use, layout rules, dataset licensin
 [Targeted practice suggestions and printable A4 sheets (Chinese guide)](docs/development.md#oh-014-智能补充采样)
 
 [OH-016 reproducible five-language benchmark (Chinese guide)](docs/benchmark.md#oh-016-本地复现实验)
+
+[OH-017 unseen Chinese and Korean glyph experiment (Chinese guide)](docs/glyph.md)

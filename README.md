@@ -55,3 +55,5 @@ Linux / macOS 准备 Python 3.12、SQLite 3.35+、Node.js 22.12+ 和 npm。在�
 [智能补写与个性化 A4 采样页](docs/development.md#oh-014-智能补充采样)
 
 [OH-016 五语生成评测与复现](docs/benchmark.md#oh-016-本地复现实验)
+
+[OH-017 中文和韩文未见字生成实验](docs/glyph.md)
