@@ -49,3 +49,5 @@ We welcome test sentences cleared for public use, layout rules, dataset licensin
 [Local dataset conversion and five source examples (Chinese)](docs/public-datasets.md)
 
 [Optional local OCR with Tesseract 5 and manual review (Chinese guide)](docs/development.md#oh-013-本地-ocr-和辅助切分)
+
+[Targeted practice suggestions and printable A4 sheets (Chinese guide)](docs/development.md#oh-014-智能补充采样)

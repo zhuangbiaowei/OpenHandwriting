@@ -146,3 +146,12 @@ class DatasetTests(unittest.IsolatedAsyncioTestCase):
         async with running_client(self.tmp.name) as fresh:
             r=await fresh.post(IMPORT,headers=HEAD,content=self.raw)
             self.assertEqual(r.status_code,200,r.text)
+
+    async def test_inventory_tags_held_out_pages(self):
+        row = dict(self.ink,split="test",reviewed=True)
+        result = await self.receive(json.dumps(row).encode())
+        self.assertEqual(result.status_code,200,result.text)
+        path = "/api/writers/"+row["writer_id"]+"/profiles"
+        pid = (await self.client.get(path)).json()[0]["profile_id"]
+        item, = (await self.client.get(path+"/"+pid+"/samples")).json()
+        self.assertEqual(item["split"],"test")

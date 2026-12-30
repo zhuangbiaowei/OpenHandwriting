@@ -2,6 +2,7 @@ import { generate, type Lang } from './worksheet.ts'
 
 export interface Sample {
   sid: string
+  split?: "pending"|"reference"|"train"|"test"
   name: string
   position: number
   source: 'canvas' | 'scan' | 'photo'
@@ -54,7 +55,7 @@ export function analyze(rows: Sample[]) {
     for (const row of group.values()) {
       if (row.status === 'excluded') ancestors(row).forEach(parent=>blocked.add(parent))
     }
-    const eligible = (s:Sample) => s.status === 'confirmed' && !s.stale && !blocked.has(s)
+    const eligible = (s:Sample) => s.split !== 'test' && s.status === 'confirmed' && !s.stale && !blocked.has(s)
     for (const row of group.values()) {
       if (!eligible(row) || ancestors(row).some(eligible)) continue
       counted.add(row)

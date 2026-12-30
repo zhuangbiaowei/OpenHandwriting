@@ -8,6 +8,7 @@ export interface SheetOptions {
   style: string
   label: string
   profileId: string
+  supplement?: string[]
   tier: Tier
 }
 const budgets = {
@@ -46,9 +47,13 @@ function escapeText(value: string) {
 
 export function renderSheet(options: SheetOptions) {
   const { language, profileId, label, style, tier } = options
-  const { pages, count, unit, split } = generate(language, tier)
+  const extra = options.supplement
+  if(extra && (tier==='test'||!extra.length||extra.length>8))throw Error('仅允许 1 至 8 条补写题')
+  const { pages, count, unit, split } = extra
+    ? {pages:[extra],count:extra.length,unit:'条',split:'reference'}
+    : generate(language,tier)
   const rtl = language === 'ar'
-  const title = escapeText(label) + ' · ' + tiers[tier]
+  const title = escapeText(label) + ' · ' + (extra?'智能补写':tiers[tier])
   const instruction = tier === 'test' ? '仅供评测，请与学习样本分开保存。' : '请按日常习惯抄写，每句下方留有书写区。'
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -75,7 +80,7 @@ footer{margin-top:5mm;font-size:9pt}
 <p>风格　<bdi>${escapeText(style)}</bdi></p>
 <p>${instruction}　全文 ${count} ${unit}</p>
 ${page.map(line => `<article><b lang="${language}" dir="${rtl ? 'rtl' : 'ltr'}">${escapeText(line)}</b></article>`).join('')}
-<footer><span>OH-004 v1 · ${language} · ${tier} · ${split} · #${escapeText(profileId.slice(0,8))}</span>
+<footer><span>${extra?'OH-014':'OH-004'} v1 · ${language} · ${extra?'supplement':tier} · ${split} · #${escapeText(profileId.slice(0,8))}</span>
 <span>日期　____ / ____ / ____</span></footer>
 </section>`).join('')}</body></html>`
 }

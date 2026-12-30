@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { analyze, characters, coverage, template, type Sample } from './coverage'
-import type { Lang } from './worksheet'
+import { recommend } from './supplement'
+import { renderSheet, type Lang } from './worksheet'
 import Review from './Review.vue'
 
 const props=defineProps<{base:string; title:string; language:Lang}>()
@@ -15,6 +16,18 @@ const tier=ref<'basic'|'standard'|'custom'>('standard'), custom=ref('')
 const goal=computed(()=>tier.value==='custom'?custom.value:template(props.language,tier.value))
 const stats=computed(()=>analyze(samples.value))
 const summary=computed(()=>coverage(stats.value,goal.value))
+const limit=ref(5), skipped=ref(new Set<string>())
+watch(goal,()=>skipped.value.clear())
+const plan=computed(()=>recommend(props.language,stats.value.counted,goal.value,limit.value,skipped.value))
+function exportPlan(){
+  const html=renderSheet({language:props.language,tier:'standard',label:'OpenHandwriting',
+    profileId:props.base.split('/').at(-1)!,style:'补充采样',supplement:plan.value.lines.map(l=>l.text)})
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}))
+  a.download='OH-014-'+props.language+'.html'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
 const repeated=ref(false), charPage=ref(0), page=ref(0)
 const frequencies=computed(()=>[...stats.value.frequencies]
   .filter(([,v])=>!repeated.value||v.samples>1)
@@ -121,7 +134,7 @@ onMounted(refresh)
       </div>
       <details>
         <summary>哪些样本计入统计？</summary>
-        <p>整页与切片分别列出。统计只计有效的已确认项，同一条层级链优先取上级，排除项的祖先不计。未建立父子关系的重叠框可能重复。按字素计数，区分大小写，含数字和标点，忽略空白。下方筛选不改变档案统计。</p>
+        <p>整页与切片分别列出。统计只计有效的已确认项，同一条层级链优先取上级，排除项的祖先不计。未建立父子关系的重叠框可能重复。按字素计数，区分大小写，含数字和标点，忽略空白。已标记 test 的导入页不计。下方筛选不改变档案统计。</p>
       </details>
       <div class="columns">
         <section>
@@ -132,7 +145,7 @@ onMounted(refresh)
               <option value="custom">自定义文本</option>
             </select>
           </div>
-          <textarea v-if="tier==='custom'" v-model="custom" aria-label="自定义目标" placeholder="输入目标文章或字符表，仅本次使用" :dir="language==='ar'?'rtl':'auto'" rows="3"></textarea>
+          <textarea v-if="tier==='custom'" v-model="custom" maxlength="20000" aria-label="自定义目标" placeholder="输入目标文章或字符表，仅本次使用" :dir="language==='ar'?'rtl':'auto'" rows="3"></textarea>
           <div class="row measure">
             <b>{{ summary.percent===null?'—':summary.percent+'%' }}</b>
             <span>已覆盖 {{ summary.covered }} / {{ summary.size }} 个目标字符</span>
@@ -161,6 +174,34 @@ onMounted(refresh)
           </div>
         </section>
       </div>
+      <section class="extra">
+        <div class="row">
+          <h2>智能补写</h2>
+          <div>
+            <select v-model.number="limit" aria-label="补写题数">
+              <option v-for="n in [3,5,8]" :key="n" :value="n">最多 {{ n }} 题</option>
+            </select>
+            <button v-if="skipped.size" @click="skipped.clear()">恢复跳过项</button>
+            <button class="primary" :disabled="!plan.lines.length" @click="exportPlan">下载 A4 补写页</button>
+          </div>
+        </div>
+        <p v-if="!summary.size">请先输入目标文本。</p>
+        <p v-else-if="!plan.absent&&!plan.initial">当前目标的字符和可识别结构都已覆盖。</p>
+        <template v-else>
+          <p role="status">预计补齐 {{plan.absent-plan.remaining}} / {{plan.absent}} 个缺字 ·
+            {{plan.initial-plan.unmet}} / {{plan.initial}} 个结构缺口</p>
+          <small>依据已确认转写推算，无法判断实际笔顺或连笔。下载页可能含自定义原文。补写后上传并确认转写，刷新即可重算。</small>
+          <p v-if="!plan.lines.length">暂无更多适用题目。请检查档案语言、评测句或恢复跳过项。</p>
+          <div v-for="(line,i) in plan.lines" :key="line.text" class="prompt">
+            <div>
+              <strong :lang="language" :dir="language==='ar'?'rtl':'auto'">{{line.text}}</strong>
+              <small v-if="line.added.length">新增字符 · <bdi>{{line.added.join(' ')}}</bdi></small>
+              <small v-if="line.features.length">新增结构 · <bdi>{{line.features.join('、')}}</bdi></small>
+            </div>
+            <button :aria-label="'跳过第'+(i+1)+'题'" @click="skipped.add(line.text)">跳过</button>
+          </div>
+        </template>
+      </section>
       <section id="inventory">
         <div class="row">
           <h2>样本浏览 · {{ filtered.length }}</h2>
@@ -177,7 +218,7 @@ onMounted(refresh)
             <option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select>
         </div>
         <button v-for="s in filtered.slice(page*15,page*15+15)" :key="s.sid+s.target" class="entry" @click="open(s)">
-          <span>{{ sources[s.source] }} · {{ kinds[s.kind] }} {{ s.position||'' }}<small>{{ s.name }} · {{ s.created_at }} UTC</small></span>
+          <span>{{ sources[s.source] }} · {{ kinds[s.kind] }} {{ s.position||'' }}<small>{{ s.split==="test"?"独立评测 · ":"" }}{{ s.name }} · {{ s.created_at }} UTC</small></span>
           <b dir="auto">{{ s.text||'尚无转写' }}</b>
           <span>{{ statuses[s.status] }}<small>{{ s.stale?'切分已变更':stats.counted.has(s)?'计入统计':'未计入' }}</small></span>
           <span>查看与校对 ›</span>
@@ -213,7 +254,12 @@ input[type=checkbox]{width:auto;display:inline}
 .chars button{background:#eff4ee;padding:6px 2px;overflow-wrap:anywhere}
 .chars button:hover,.chars button[aria-pressed=true]{background:#cee8db}
 bdi{font-size:20px}
-#inventory{margin-top:16px}
+#inventory,.extra{margin-top:16px}
+.extra select{width:auto}
+.prompt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 0;border-top:1px solid #dee4dd;margin-top:12px}
+.prompt strong,.prompt small{display:block;overflow-wrap:anywhere;line-height:1.7}
+.prompt strong{font-size:19px}
+.prompt bdi{font-size:inherit}
 .filters{grid-template-columns:2fr repeat(3,1fr);margin:12px 0}
 .entry{width:100%;grid-template-columns:1fr 1.6fr 90px 100px;text-align:start;align-items:center;border-top:1px solid #e4eae5;border-radius:0}
 .entry span,.entry b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

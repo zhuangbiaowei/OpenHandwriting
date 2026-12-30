@@ -20,6 +20,9 @@ def inventory(conn, pid, source):
     query = ("""SELECT o.id,o.filename,o.source,o.created_at,s.recipe FROM originals o
         LEFT JOIN segments s ON o.id=s.original_id WHERE o.profile_id=? ORDER BY o.rowid DESC"""
         if images else """SELECT id,text,created_at FROM ink WHERE profile_id=? ORDER BY rowid DESC""")
+    splits = {row["sid"]:row["split"] for row in conn.execute(
+        f"SELECT d.{key} AS sid,d.split FROM dataset_meta d JOIN {source} s ON s.id=d.{key} WHERE s.profile_id=?",
+        (pid,))}
     for row in conn.execute(query, (pid,)):
         sid = row["id"]
         parents = {}
@@ -31,7 +34,7 @@ def inventory(conn, pid, source):
             targets = {"page": ("page", "", row["text"])}
         for index, item in enumerate(effective_items(targets, latest[sid])):
             item.pop("note")
-            yield dict(item, sid=sid, source=row["source"] if images else "canvas",
+            yield dict(item, sid=sid, split=splits.get(sid,"pending"), source=row["source"] if images else "canvas",
                        name=row["filename"] if images else "在线书写", created_at=row["created_at"],
                        position=index, parent=parents.get(item["target"]))
 
