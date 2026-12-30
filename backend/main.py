@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from .profiles import migrate, routes
+from .originals import migrate_images
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "frontend/dist"
@@ -28,9 +29,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                          "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             conn.execute("INSERT OR IGNORE INTO studio_meta VALUES ('db_version', '1')")
             migrate(conn)
+            migrate_images(conn)
         yield
 
-    api = FastAPI(title="OpenHandwriting Studio", version="0.2.0", lifespan=lifespan,
+    api = FastAPI(title="OpenHandwriting Studio", version="0.3.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
 
     @api.get("/api/health")
@@ -40,7 +42,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 row = conn.execute("SELECT value FROM studio_meta WHERE key='db_version'").fetchone()
         except sqlite3.Error:
             row = None
-        if row != ("2",):
+        if row != ("3",):
             raise HTTPException(status_code=503, detail="SQLite unavailable or incompatible")
         return {"status": "ok", "database": "sqlite", "schema_version": version}
 

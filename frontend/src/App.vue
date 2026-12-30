@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import './style.css'
+import Originals from './Originals.vue'
 import Worksheet from './Worksheet.vue'
 
 interface Writer { writer_id: string; name: string; notes: string; profile_count: number }
@@ -9,9 +10,11 @@ const languages = {
   ko: ['韩文', '한'], ar: ['阿拉伯文', 'ع'], zh: ['中文（未指定地区）', '字']
 }
 type Language = keyof typeof languages
-interface Profile { profile_id: string; language: Language; style: string; notes: string }
+interface Profile { original_count: number; profile_id: string; language: Language; style: string; notes: string }
 const writers = ref<Writer[]>([])
 const profiles = ref<Profile[]>([])
+const gallery = ref<Profile>()
+const uploading = ref(false)
 const templateProfile = ref<Profile>()
 const selected = ref('')
 const current = computed(() => writers.value.find(w => w.writer_id === selected.value))
@@ -26,7 +29,9 @@ const kind = ref<'书写者' | '档案'>('书写者')
 const action = ref<'新建' | '编辑' | '删除'>('新建')
 const name = ref(''), notes = ref(''), language = ref<Language>('zh-CN')
 const path = ref(''), formError = ref(''), saving = ref(false)
-const blocked = computed(() => action.value === '删除' && kind.value === '书写者' && !!current.value?.profile_count)
+const originals = ref(0)
+const blocked = computed(() => action.value === '删除' &&
+  (kind.value === '书写者' ? !!current.value?.profile_count : originals.value > 0))
 
 async function api<T>(url: string, method = 'GET', data?: object): Promise<T> {
   const response = await fetch('/api/' + url, {
@@ -44,6 +49,7 @@ async function api<T>(url: string, method = 'GET', data?: object): Promise<T> {
 
 async function reload(id = selected.value) {
   if (busy.value) return
+  gallery.value = undefined
   templateProfile.value = undefined
   busy.value = true
   error.value = ''
@@ -60,6 +66,7 @@ async function reload(id = selected.value) {
 }
 
 function open(type: typeof kind.value, op: typeof action.value, profile?: Profile) {
+  originals.value = profile?.original_count || 0
   kind.value = type
   action.value = op
   const writer = type === '书写者'
@@ -97,11 +104,14 @@ onMounted(() => reload())
       <rect width="32" height="32" rx="9" fill="#214f43"/>
       <path d="M5 22Q15 3 17 8T9 23Q25 9 20 19T27 17" fill="none" stroke="white" stroke-width="2"/>
     </svg>OpenHandwriting <i>Studio</i></strong>
-    <button class="status" :disabled="busy" @click="reload()">
+    <button class="status" :disabled="busy || uploading" @click="reload()">
       {{ busy ? '检查中…' : error ? '连接异常' : '● 本地 SQLite · 数据规范 v' + version }}　↻ 重新检查
     </button>
   </header>
   <div v-if="error" role="alert">{{ error }}</div>
+  <Originals v-else-if="gallery" :base="'/api/writers/'+selected+'/profiles/'+gallery.profile_id+'/originals'"
+    :title="[current?.name, languages[gallery.language][0], gallery.style].join(' / ')"
+    @busy="uploading=$event" @close="reload()" />
   <Worksheet v-else-if="templateProfile" :profile-id="templateProfile.profile_id"
     :language="templateProfile.language" :label="languages[templateProfile.language][0]"
     :style-name="templateProfile.style" @close="templateProfile = undefined" />
@@ -138,6 +148,7 @@ onMounted(() => reload())
           <div class="glyph" aria-hidden="true" :lang="p.language">{{ languages[p.language][1] }}</div>
           <small>{{ languages[p.language][0] }}</small>
           <h2 dir="auto">{{ p.style }}</h2><p dir="auto">{{ p.notes }}</p>
+          <button @click="gallery=p">手稿原件 · {{ p.original_count }} 张</button>
           <footer><button class="primary sheet" @click="templateProfile = p">采样模板</button>
             <button @click="open('档案','编辑',p)">编辑</button>
             <button class="danger" @click="open('档案','删除',p)">删除</button></footer>
@@ -158,12 +169,13 @@ onMounted(() => reload())
   <dialog ref="modal" aria-labelledby="title" @cancel="saving && $event.preventDefault()">
     <form @submit.prevent="submit">
       <h2 id="title">{{ action }}{{ kind }}</h2>
-      <p v-if="blocked">请先处理该书写者的 {{ current?.profile_count }} 份档案，再删除书写者。</p>
+      <p v-if="blocked && originals">请先处理该档案的 {{ originals }} 张原件，再删除档案。</p>
+      <p v-else-if="blocked">请先处理该书写者的 {{ current?.profile_count }} 份档案，再删除书写者。</p>
       <p v-else-if="action === '删除'">确认删除{{ kind }}「<bdi>{{ name }}</bdi>」{{ kind === '档案' ? '（'+languages[language][0]+'）' : '' }}？此操作无法撤销。</p>
       <template v-else>
-        <label v-if="kind === '档案'">语言<select v-model="language">
+        <label v-if="kind === '档案'">语言<select v-model="language" :disabled="originals > 0">
           <option v-for="(value,key) in languages" :key="key" :value="key">{{ value[0] }}</option>
-        </select></label>
+        </select><small v-if="originals">已有手稿原件，语言已锁定。</small></label>
         <label>{{ kind === '书写者' ? '昵称' : '风格名称' }}
           <input v-model.trim="name" required maxlength="80" dir="auto" :placeholder="kind === '书写者' ? '例如 小林' : '例如 日常笔记'">
         </label>
