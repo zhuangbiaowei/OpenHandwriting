@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import './style.css'
+import Worksheet from './Worksheet.vue'
 
 interface Writer { writer_id: string; name: string; notes: string; profile_count: number }
 const languages = {
@@ -11,6 +12,7 @@ type Language = keyof typeof languages
 interface Profile { profile_id: string; language: Language; style: string; notes: string }
 const writers = ref<Writer[]>([])
 const profiles = ref<Profile[]>([])
+const templateProfile = ref<Profile>()
 const selected = ref('')
 const current = computed(() => writers.value.find(w => w.writer_id === selected.value))
 const search = ref('')
@@ -42,6 +44,7 @@ async function api<T>(url: string, method = 'GET', data?: object): Promise<T> {
 
 async function reload(id = selected.value) {
   if (busy.value) return
+  templateProfile.value = undefined
   busy.value = true
   error.value = ''
   filter.value = ''
@@ -99,6 +102,9 @@ onMounted(() => reload())
     </button>
   </header>
   <div v-if="error" role="alert">{{ error }}</div>
+  <Worksheet v-else-if="templateProfile" :profile-id="templateProfile.profile_id"
+    :language="templateProfile.language" :label="languages[templateProfile.language][0]"
+    :style-name="templateProfile.style" @close="templateProfile = undefined" />
   <div class="layout" v-else>
     <aside>
       <div class="row"><h2>书写者 · {{ writers.length }}</h2>
@@ -132,7 +138,8 @@ onMounted(() => reload())
           <div class="glyph" aria-hidden="true" :lang="p.language">{{ languages[p.language][1] }}</div>
           <small>{{ languages[p.language][0] }}</small>
           <h2 dir="auto">{{ p.style }}</h2><p dir="auto">{{ p.notes }}</p>
-          <footer><button @click="open('档案','编辑',p)">编辑</button>
+          <footer><button class="primary sheet" @click="templateProfile = p">采样模板</button>
+            <button @click="open('档案','编辑',p)">编辑</button>
             <button class="danger" @click="open('档案','删除',p)">删除</button></footer>
         </article>
       </div>

@@ -48,3 +48,4 @@ label { display:block; margin:18px 0 }
   header { padding:10px 16px }
   strong { font-size:18px }
 }
+button.sheet { margin-right:auto; padding-inline:10px }
