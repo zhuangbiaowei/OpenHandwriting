@@ -1,3 +1,14 @@
+# OpenHandwriting Studio v0.2.0
+
+- OH-011 从五种本地授权数据源转换为 Studio ZIP，按包试导入。日文 HANDS 需要已解码的轨迹。
+- OH-012 生成五语采集表、合成测试包并检查授权名册和评测分组。19 人真人采集仍待完成。
+- OH-013 支持本机 Tesseract 识别、空白分行和人工校对。手写识别效果仍需实测。
+- OH-014 按目标文本推荐补写题，支持跳过与 A4 打印，排除已标记 test 的导入页。
+
+升级前停服并备份数据目录。沿用数据库版本 7 和 OH-001 格式 0.1.0。原生部署请重新运行 ./start.sh，OCR 需另装 Tesseract 5 及语言包。容器部署请重新构建。尚未提供训练好的手写生成模型。
+
+This release adds local dataset conversion, a five-language collection and audit kit, optional offline OCR, and targeted practice sheets. The database and manifest formats are unchanged. Back up your data before upgrading. Synthetic fixtures are for software checks only.
+
 # OpenHandwriting Studio v0.1.0
 
 首次整合 OH-001 至 OH-010，覆盖个人笔迹采集、校对和数据交换。尚未提供模型训练或全文手写生成。

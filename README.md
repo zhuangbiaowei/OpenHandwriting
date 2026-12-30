@@ -6,9 +6,11 @@
 
 **项目处于原型阶段。** 已支持书写者与多语言笔迹档案管理、五语采样模板、手稿原件管理、图像预处理与人工切分、在线书写与轨迹回放、文字标注与校对、样本浏览与字符覆盖率统计、笔迹数据校验与标准数据集导入导出，尚无手写生成程序或训练好的模型。
 
+本版新增公开数据集转换、五语采集与验收、本地 OCR 辅助分行和智能补写。详见[版本记录](CHANGELOG.md)。
+
 [安装与使用指南](docs/development.md) · [数据集交换](docs/dataset-exchange.md) · FastAPI、SQLite、Vue 3、TypeScript
 
-## Studio v0.1.0 快速启动
+## Studio v0.2.0 快速启动
 
 Linux / macOS 准备 Python 3.12、SQLite 3.35+、Node.js 22.12+ 和 npm。在项目根目录运行 `./start.sh`，打开 <http://127.0.0.1:8000/>。首次安装需联网，构建完成后可离线重启。按 Ctrl+C 停止。Windows 手动安装见上方指南。
 

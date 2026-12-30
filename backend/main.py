@@ -63,7 +63,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 migrate_datasets(conn)
         yield
 
-    api = FastAPI(title="OpenHandwriting Studio", version="0.1.0", lifespan=lifespan,
+    api = FastAPI(title="OpenHandwriting Studio", version="0.2.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
 
     @api.middleware("http")

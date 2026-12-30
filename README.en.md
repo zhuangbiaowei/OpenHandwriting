@@ -6,9 +6,11 @@ Write a new article in your own hand. Upload a few pages of old notes or write a
 
 **Early prototype.** Manage local profiles, preprocess and segment scans or photos, print sampling worksheets in five languages, capture and replay pen strokes, review transcriptions with revision history, browse samples, measure character coverage against templates or custom text, and validate, import and export OH-001 datasets. Handwriting generation and trained models are pending.
 
+This release adds dataset conversion, a five-language pilot kit, local OCR and line suggestions, and targeted practice sheets. See the [changelog](CHANGELOG.md).
+
 [Local development guide, Chinese](docs/development.md) · [Dataset exchange, Chinese](docs/dataset-exchange.md) · FastAPI, SQLite, Vue 3, TypeScript
 
-## Studio v0.1.0 quick start
+## Studio v0.2.0 quick start
 
 On Linux or macOS, install Python 3.12, SQLite 3.35+, Node.js 22.12+ and npm. Run `./start.sh` from the repository root and open <http://127.0.0.1:8000/>. The first build needs internet access. Subsequent launches can run offline. Press Ctrl+C to stop.
 
