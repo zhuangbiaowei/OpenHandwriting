@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import './style.css'
+import Recompose from './Recompose.vue'
 import Dataset from './Dataset.vue'
 import Samples from './Samples.vue'
 import Ink from './Ink.vue'
@@ -21,6 +22,7 @@ function finishTransfer(writer?:string){
   transfer.value=undefined
   if(writer){search.value='';reload(writer)}
 }
+const composing=ref<Profile>()
 const browsing = ref<Profile>()
 const ink = ref<Profile>()
 const gallery = ref<Profile>()
@@ -115,12 +117,15 @@ onMounted(() => reload())
       <rect width="32" height="32" rx="9" fill="#214f43"/>
       <path d="M5 22Q15 3 17 8T9 23Q25 9 20 19T27 17" fill="none" stroke="white" stroke-width="2"/>
     </svg>OpenHandwriting <i>Studio</i></strong>
-    <button class="status" :disabled="busy || uploading || !!ink || !!browsing || !!transfer" @click="reload()">
+    <button class="status" :disabled="busy || uploading || !!ink || !!composing || !!browsing || !!transfer" @click="reload()">
       {{ busy ? '检查中…' : error ? '连接异常' : '● 本地 SQLite · 数据规范 v' + version }}　↻ 重新检查
     </button>
   </header>
   <div v-if="error" role="alert">{{ error }}</div>
   <Dataset v-else-if="transfer" v-bind="transfer" @close="finishTransfer"/>
+  <Recompose v-else-if="composing" :base="'/api/writers/'+selected+'/profiles/'+composing.profile_id"
+    :title="[current?.name,languages[composing.language][0],composing.style].join(' / ')" :language="composing.language"
+    @close="composing=undefined" />
   <Samples v-else-if="browsing" :base="'/api/writers/'+selected+'/profiles/'+browsing.profile_id"
     :title="[current?.name,languages[browsing.language][0],browsing.style].join(' / ')" :language="browsing.language"
     @close="browsing=undefined" />
@@ -167,6 +172,7 @@ onMounted(() => reload())
           <div class="glyph" aria-hidden="true" :lang="p.language">{{ languages[p.language][1] }}</div>
           <small>{{ languages[p.language][0] }}</small>
           <h2 dir="auto">{{ p.style }}</h2><p dir="auto">{{ p.notes }}</p>
+          <button @click="composing=p">笔迹重排实验</button>
           <button @click="browsing=p">样本与覆盖率</button>
           <button @click="ink=p">在线书写 · {{ p.ink_count }} 页</button>
           <button @click="gallery=p">手稿原件 · {{ p.original_count }} 张</button>

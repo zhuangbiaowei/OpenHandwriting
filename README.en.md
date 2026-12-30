@@ -4,7 +4,7 @@ English · [中文](README.md)
 
 Write a new article in your own hand. Upload a few pages of old notes or write a short passage from a prompt. The system will learn habits such as letter shapes, joins and line spacing, then lay out your text as a handwritten document.
 
-**Early prototype.** Manage local profiles, preprocess and segment scans or photos, print sampling worksheets in five languages, capture and replay pen strokes, review transcriptions with revision history, browse samples, measure character coverage against templates or custom text, and validate, import and export OH-001 datasets. Handwriting generation and trained models are pending.
+**Early prototype.** Manage local profiles, preprocess and segment scans or photos, print sampling worksheets in five languages, capture and replay pen strokes, review transcriptions with revision history, browse samples, measure character coverage against templates or custom text, and validate, import and export OH-001 datasets. The [experimental compositor](docs/generation.md) reuses confirmed samples to write short texts. No trained generative model is included.
 
 This release adds dataset conversion, a five-language pilot kit, local OCR and line suggestions, and targeted practice sheets. See the [changelog](CHANGELOG.md).
 
