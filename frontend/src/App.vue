@@ -1,65 +1,171 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import './style.css'
 
-const busy = ref(false)
-const schema = ref('')
-const error = ref('')
-
-async function check() {
-  busy.value = true
-  schema.value = error.value = ''
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 5000)
-  try {
-    const response = await fetch('/api/health', { signal: controller.signal, cache: 'no-store' })
-    if (response.status === 503) {
-      error.value = 'SQLite 暂不可用，请检查数据目录和数据库版本。'
-      return
-    }
-    if (!response.ok) throw new Error()
-    const data = await response.json()
-    if (data.status !== 'ok' || data.database !== 'sqlite' || !data.schema_version) throw new Error()
-    schema.value = data.schema_version
-  } catch {
-    error.value = '无法连接本地服务，请确认后端已启动。'
-  } finally {
-    clearTimeout(timer)
-    busy.value = false
-  }
+interface Writer { writer_id: string; name: string; notes: string; profile_count: number }
+const languages = {
+  'zh-CN': ['中文', '墨'], en: ['英文', 'Aa'], ja: ['日文', 'あ'],
+  ko: ['韩文', '한'], ar: ['阿拉伯文', 'ع'], zh: ['中文（未指定地区）', '字']
 }
-onMounted(check)
+type Language = keyof typeof languages
+interface Profile { profile_id: string; language: Language; style: string; notes: string }
+const writers = ref<Writer[]>([])
+const profiles = ref<Profile[]>([])
+const selected = ref('')
+const current = computed(() => writers.value.find(w => w.writer_id === selected.value))
+const search = ref('')
+const results = computed(() => writers.value.filter(w =>
+  (w.name + ' ' + w.writer_id).toLowerCase().includes(search.value.trim().toLowerCase())))
+const filter = ref('')
+const visible = computed(() => profiles.value.filter(p => !filter.value || p.language === filter.value))
+const busy = ref(false), error = ref(''), version = ref('')
+const modal = ref<HTMLDialogElement>()
+const kind = ref<'书写者' | '档案'>('书写者')
+const action = ref<'新建' | '编辑' | '删除'>('新建')
+const name = ref(''), notes = ref(''), language = ref<Language>('zh-CN')
+const path = ref(''), formError = ref(''), saving = ref(false)
+const blocked = computed(() => action.value === '删除' && kind.value === '书写者' && !!current.value?.profile_count)
+
+async function api<T>(url: string, method = 'GET', data?: object): Promise<T> {
+  const response = await fetch('/api/' + url, {
+    method, cache: 'no-store', signal: AbortSignal.timeout(6000),
+    headers: data ? { 'Content-Type': 'application/json' } : {},
+    body: data ? JSON.stringify(data) : undefined
+  }).catch(() => { throw new Error('无法连接本地服务，请确认后端已启动。') })
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => ({}))).detail
+    throw new Error(response.status === 503 ? 'SQLite 暂不可用，请检查本地数据库。' :
+      typeof detail === 'string' ? detail : '操作失败，请检查输入或重新连接。')
+  }
+  return response.status === 204 ? undefined as T : response.json()
+}
+
+async function reload(id = selected.value) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  filter.value = ''
+  profiles.value = []
+  try {
+    version.value = (await api<{ schema_version: string }>('health')).schema_version
+    writers.value = await api<Writer[]>('writers')
+    selected.value = writers.value.find(w => w.writer_id === id)?.writer_id || writers.value[0]?.writer_id || ''
+    if (selected.value) profiles.value = await api<Profile[]>('writers/' + selected.value + '/profiles')
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally { busy.value = false }
+}
+
+function open(type: typeof kind.value, op: typeof action.value, profile?: Profile) {
+  kind.value = type
+  action.value = op
+  const writer = type === '书写者'
+  const item = writer ? current.value : profile
+  name.value = op === '新建' ? '' : (writer ? current.value?.name : profile?.style) || ''
+  notes.value = op === '新建' ? '' : item?.notes || ''
+  language.value = profile?.language || (filter.value as Language) || 'zh-CN'
+  path.value = writer ? 'writers' + (op === '新建' ? '' : '/' + selected.value)
+    : 'writers/' + selected.value + '/profiles' + (profile ? '/' + profile.profile_id : '')
+  formError.value = ''
+  modal.value?.showModal()
+}
+
+async function submit() {
+  if (saving.value || blocked.value) return
+  saving.value = true
+  formError.value = ''
+  try {
+    const data = kind.value === '书写者' ? { name: name.value, notes: notes.value }
+      : { language: language.value, style: name.value, notes: notes.value }
+    const result = await api<{writer_id:string} | undefined>(path.value,
+      { 新建:'POST', 编辑:'PUT', 删除:'DELETE' }[action.value], action.value === '删除' ? undefined : data)
+    modal.value?.close()
+    search.value = ''
+    await reload(result?.writer_id || selected.value)
+  } catch (e) { formError.value = (e as Error).message }
+  finally { saving.value = false }
+}
+onMounted(() => reload())
 </script>
 
 <template>
-  <main>
-    <header>✎　OpenHandwriting <i>Studio</i></header>
-    <h1>本地环境检查</h1>
-    <section aria-live="polite">
-      <p v-if="busy">正在检查服务…</p>
-      <p v-else-if="error" role="alert">{{ error }}</p>
+  <header>
+    <strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#214f43"/>
+      <path d="M5 22Q15 3 17 8T9 23Q25 9 20 19T27 17" fill="none" stroke="white" stroke-width="2"/>
+    </svg>OpenHandwriting <i>Studio</i></strong>
+    <button class="status" :disabled="busy" @click="reload()">
+      {{ busy ? '检查中…' : error ? '连接异常' : '● 本地 SQLite · 数据规范 v' + version }}　↻ 重新检查
+    </button>
+  </header>
+  <div v-if="error" role="alert">{{ error }}</div>
+  <div class="layout" v-else>
+    <aside>
+      <div class="row"><h2>书写者 · {{ writers.length }}</h2>
+        <button class="add" :disabled="busy" @click="open('书写者','新建')">＋ 新建书写者</button>
+      </div>
+      <input type="search" v-model="search" placeholder="搜索昵称或 ID" aria-label="搜索书写者">
+      <div class="list">
+        <button v-for="w in results" :key="w.writer_id" :aria-pressed="w.writer_id === selected"
+          :disabled="busy" @click="reload(w.writer_id)">
+          <b dir="auto">{{ w.name }}</b><small>#{{ w.writer_id.slice(0,8) }} · {{ w.profile_count }} 份档案</small>
+        </button>
+        <small v-if="!results.length && !busy">{{ writers.length ? '未找到匹配项' : '尚未添加书写者' }}</small>
+      </div>
+    </aside>
+    <main v-if="!busy && current">
+      <div class="row">
+        <div><small :title="selected">书写者　/　#{{ selected.slice(0,8) }}</small>
+          <h1 dir="auto">{{ current.name }}</h1></div>
+        <div><button @click="open('书写者','编辑')">编辑书写者</button>
+          <button class="danger" @click="open('书写者','删除')">删除书写者</button></div>
+      </div>
+      <p dir="auto" v-if="current.notes">{{ current.notes }}</p>
+      <div class="row bar">
+        <h2>笔迹档案 · {{ profiles.length }}</h2>
+        <div><select v-model="filter" aria-label="筛选语言"><option value="">全部语言</option>
+          <option v-for="(value,key) in languages" :key="key" :value="key">{{ value[0] }}</option>
+        </select> <button class="primary" @click="open('档案','新建')">＋ 新建档案</button></div>
+      </div>
+      <div class="cards">
+        <article v-for="p in visible" :key="p.profile_id">
+          <div class="glyph" aria-hidden="true" :lang="p.language">{{ languages[p.language][1] }}</div>
+          <small>{{ languages[p.language][0] }}</small>
+          <h2 dir="auto">{{ p.style }}</h2><p dir="auto">{{ p.notes }}</p>
+          <footer><button @click="open('档案','编辑',p)">编辑</button>
+            <button class="danger" @click="open('档案','删除',p)">删除</button></footer>
+        </article>
+      </div>
+      <p v-if="!visible.length">{{ filter ? '该语言暂无档案。' : '新建一份档案，为每种语言分别记录书写风格。' }}</p>
+    </main>
+    <main v-else-if="!busy" class="empty">
+      <svg width="160" height="92" viewBox="0 0 160 92" aria-hidden="true">
+        <g transform="rotate(-8 80 45)"><rect x="35" y="10" width="90" height="70" rx="5" fill="white" stroke="#9eab9e"/>
+        <path d="M45 30h70M45 45h70M45 60h70" stroke="#d9dfd8"/>
+        <path d="M40 52Q85 4 69 35T56 60Q100 22 89 44T112 42" stroke="#215343" fill="none" stroke-width="3"/></g>
+      </svg>
+      <h1>创建第一位书写者</h1><p>用昵称开始，再按语言和风格整理笔迹档案。数据保存在本机。</p>
+      <button class="primary" @click="open('书写者','新建')">开始创建</button>
+    </main>
+  </div>
+  <dialog ref="modal" aria-labelledby="title" @cancel="saving && $event.preventDefault()">
+    <form @submit.prevent="submit">
+      <h2 id="title">{{ action }}{{ kind }}</h2>
+      <p v-if="blocked">请先处理该书写者的 {{ current?.profile_count }} 份档案，再删除书写者。</p>
+      <p v-else-if="action === '删除'">确认删除{{ kind }}「<bdi>{{ name }}</bdi>」{{ kind === '档案' ? '（'+languages[language][0]+'）' : '' }}？此操作无法撤销。</p>
       <template v-else>
-        <p>●　服务已就绪</p>
-        <dl>
-          <dt>后端服务</dt><dd>FastAPI</dd>
-          <dt>本地存储</dt><dd>SQLite</dd>
-          <dt>笔迹数据规范</dt><dd>v{{ schema }}</dd>
-        </dl>
+        <label v-if="kind === '档案'">语言<select v-model="language">
+          <option v-for="(value,key) in languages" :key="key" :value="key">{{ value[0] }}</option>
+        </select></label>
+        <label>{{ kind === '书写者' ? '昵称' : '风格名称' }}
+          <input v-model.trim="name" required maxlength="80" dir="auto" :placeholder="kind === '书写者' ? '例如 小林' : '例如 日常笔记'">
+        </label>
+        <label>备注（可选）<textarea v-model="notes" dir="auto" maxlength="500" rows="3"></textarea></label>
       </template>
-    </section>
-    <button :disabled="busy" @click="check">重新检查</button>
-  </main>
+      <p v-if="formError" role="alert">{{ formError }}</p>
+      <footer><button type="button" :disabled="saving" @click="modal?.close()">{{ blocked ? '关闭' : '取消' }}</button>
+        <button v-if="!blocked" class="primary" :class="{remove:action==='删除'}"
+          :disabled="saving || (action!=='删除' && !name.trim())">{{ action==='删除' ? '确认删除' : '保存' }}</button></footer>
+    </form>
+  </dialog>
 </template>
-
-<style>
-body { background:#faf9f3; color:#163934; font:16px/1.6 system-ui,sans-serif }
-main { width:min(88%, 580px); margin:10vh auto }
-header { font: bold 22px Georgia,serif }
-h1 { margin:60px 0 18px; font-size:32px }
-section { background:white; border:1px solid #deded4; padding:8px 24px; border-radius:12px }
-p { color:#087354; font-weight:bold }
-[role=alert] { color:#a33923 }
-dl { display:grid; grid-template-columns:1fr auto; line-height:2.8; border-top:1px solid #eee }
-dd { font-family:monospace; text-align:right }
-button { margin-top:20px; border:0; border-radius:8px; padding:12px 20px; color:white; background:#14614f; cursor:pointer }
-button:disabled { opacity:.6 }
-</style>

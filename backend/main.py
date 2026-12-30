@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+from .profiles import migrate, routes
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "frontend/dist"
@@ -22,12 +23,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute("CREATE TABLE IF NOT EXISTS studio_meta "
                          "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             conn.execute("INSERT OR IGNORE INTO studio_meta VALUES ('db_version', '1')")
+            migrate(conn)
         yield
 
-    api = FastAPI(title="OpenHandwriting Studio", version="0.1.0", lifespan=lifespan,
+    api = FastAPI(title="OpenHandwriting Studio", version="0.2.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
 
     @api.get("/api/health")
@@ -37,9 +40,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 row = conn.execute("SELECT value FROM studio_meta WHERE key='db_version'").fetchone()
         except sqlite3.Error:
             row = None
-        if row != ("1",):
+        if row != ("2",):
             raise HTTPException(status_code=503, detail="SQLite unavailable or incompatible")
         return {"status": "ok", "database": "sqlite", "schema_version": version}
+
+    api.include_router(routes(db))
 
     if (DIST / "index.html").is_file():
         api.mount("/", StaticFiles(directory=DIST, html=True), name="studio")
