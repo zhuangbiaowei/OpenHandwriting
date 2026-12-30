@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
-const props = defineProps<{ base:string; title:string; ink?:string; language:string }>()
+const props = defineProps<{ base:string; title:string; ink?:string; language:string; initialTarget?:string }>()
 const emit = defineEmits<{ close:[] }>()
 const states = {pending:'未标注',draft:'待校对',confirmed:'已确认',excluded:'已排除'}
 const kinds = {page:'整页',line:'整行',word:'单词',character:'单字'}
@@ -56,7 +56,7 @@ async function refresh(){
   originalText.value=data.original_text
   version.value=data.segment_revision
   items.value=data.items
-  choose(0)
+  choose(Math.max(0,items.value.findIndex(item=>item.target===props.initialTarget)))
 }
 function save(status:Exclude<keyof typeof states,'pending'>){
   run(async()=>{
@@ -94,7 +94,7 @@ onBeforeUnmount(()=>window.removeEventListener('beforeunload',leave))
 <template>
   <main class="review">
     <div class="row">
-      <button :disabled="busy" @click="discard() && emit('close')">← {{ ink?'返回书写':'返回原件' }}</button>
+      <button :disabled="busy" @click="discard() && emit('close')">← {{ initialTarget?'返回样本':ink?'返回书写':'返回原件' }}</button>
       <h1>文字标注与校对</h1>
       <span>待处理 {{ left }} / {{ items.length }}</span>
     </div>

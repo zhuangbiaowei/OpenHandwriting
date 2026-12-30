@@ -44,6 +44,22 @@ def check_removed(conn, oid, remaining):
             raise HTTPException(409, "选区已有标注，请先在文字校对中清除对应记录。")
 
 
+def image_targets(raw):
+    recipe = json.loads(raw or "{}")
+    settings = recipe.get("settings", {"angle":0, "mode":"color", "threshold":155,
+                                       "contrast":False, "denoise":False})
+    settings["angle"] = float(settings["angle"]) % 360
+    if settings["mode"] != "binary":
+        settings.pop("threshold", None)
+    def signature(box, kind, parent=None):
+        return json.dumps([settings, box, kind, parent], sort_keys=True)
+    items = {"page": ("page", signature(recipe.get("crop"), "page"), "")}
+    for region in recipe.get("regions", []):
+        kind = region["kind"]
+        items["r-" + region["id"]] = (kind, signature(region["box"], kind, region["parent"]), "")
+    return recipe.get("revision", 0), items
+
+
 def targets(conn, wid, pid, source, sid):
     if not conn.execute("SELECT 1 FROM profiles WHERE writer_id=? AND profile_id=?", (wid,pid)).fetchone():
         raise HTTPException(404, "档案不存在。")
@@ -55,20 +71,20 @@ def targets(conn, wid, pid, source, sid):
         row = conn.execute("""SELECT s.recipe FROM originals o LEFT JOIN segments s ON o.id=s.original_id
             WHERE o.id=? AND o.profile_id=?""", (sid,pid)).fetchone()
         if row:
-            recipe = json.loads(row[0] or "{}")
-            settings = recipe.get("settings", {"angle":0, "mode":"color", "threshold":155,
-                                               "contrast":False, "denoise":False})
-            settings["angle"] = float(settings["angle"]) % 360
-            if settings["mode"] != "binary":
-                settings.pop("threshold", None)
-            def signature(box, kind, parent=None):
-                return json.dumps([settings, box, kind, parent], sort_keys=True)
-            items = {"page": ("page", signature(recipe.get("crop"), "page"), "")}
-            for region in recipe.get("regions", []):
-                kind = region["kind"]
-                items["r-" + region["id"]] = (kind, signature(region["box"], kind, region["parent"]), "")
-            return recipe.get("revision", 0), items
+            return image_targets(row[0])
     raise HTTPException(404, "手稿或轨迹不存在。")
+
+
+def effective_items(items, latest):
+    result = []
+    for target, (kind, geometry, initial) in items.items():
+        row = latest.get(target)
+        stale = row is not None and row["geometry"] != geometry
+        result.append(dict(target=target, kind=kind, stale=stale,
+            status=("draft" if stale else row["status"]) if row else "pending",
+            text=row["text"] if row else initial, note=row["note"] if row else "",
+            revision=row["revision"] if row else 0))
+    return result
 
 
 def annotation_routes(session):
@@ -82,14 +98,7 @@ def annotation_routes(session):
             version, items = targets(conn,wid,pid,source,sid)
             latest = {r["target"]: r for r in conn.execute(f"""SELECT * FROM annotations
                 WHERE revision IN (SELECT MAX(revision) FROM annotations WHERE {key}=? GROUP BY target)""",(sid,))}
-        result = []
-        for target, (kind, geometry, initial) in items.items():
-            row = latest.get(target)
-            stale = row is not None and row["geometry"] != geometry
-            result.append(dict(target=target, kind=kind, stale=stale,
-                status=("draft" if stale else row["status"]) if row else "pending",
-                text=row["text"] if row else initial, note=row["note"] if row else "",
-                revision=row["revision"] if row else 0))
+        result = effective_items(items, latest)
         response.headers["Cache-Control"] = "no-store"
         return {"segment_revision": version, "items": result, "original_text": items["page"][2]}
 

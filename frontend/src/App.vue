@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import './style.css'
+import Samples from './Samples.vue'
 import Ink from './Ink.vue'
 import Originals from './Originals.vue'
 import Worksheet from './Worksheet.vue'
@@ -14,6 +15,7 @@ type Language = keyof typeof languages
 interface Profile { ink_count: number; original_count: number; profile_id: string; language: Language; style: string; notes: string }
 const writers = ref<Writer[]>([])
 const profiles = ref<Profile[]>([])
+const browsing = ref<Profile>()
 const ink = ref<Profile>()
 const gallery = ref<Profile>()
 const uploading = ref(false)
@@ -107,11 +109,14 @@ onMounted(() => reload())
       <rect width="32" height="32" rx="9" fill="#214f43"/>
       <path d="M5 22Q15 3 17 8T9 23Q25 9 20 19T27 17" fill="none" stroke="white" stroke-width="2"/>
     </svg>OpenHandwriting <i>Studio</i></strong>
-    <button class="status" :disabled="busy || uploading || !!ink" @click="reload()">
+    <button class="status" :disabled="busy || uploading || !!ink || !!browsing" @click="reload()">
       {{ busy ? '检查中…' : error ? '连接异常' : '● 本地 SQLite · 数据规范 v' + version }}　↻ 重新检查
     </button>
   </header>
   <div v-if="error" role="alert">{{ error }}</div>
+  <Samples v-else-if="browsing" :base="'/api/writers/'+selected+'/profiles/'+browsing.profile_id"
+    :title="[current?.name,languages[browsing.language][0],browsing.style].join(' / ')" :language="browsing.language"
+    @close="browsing=undefined" />
   <Ink v-else-if="ink" :base="'/api/writers/'+selected+'/profiles/'+ink.profile_id+'/ink'"
     :title="[current?.name,languages[ink.language][0],ink.style].join(' / ')" :language="ink.language"
     @close="reload()" />
@@ -154,6 +159,7 @@ onMounted(() => reload())
           <div class="glyph" aria-hidden="true" :lang="p.language">{{ languages[p.language][1] }}</div>
           <small>{{ languages[p.language][0] }}</small>
           <h2 dir="auto">{{ p.style }}</h2><p dir="auto">{{ p.notes }}</p>
+          <button @click="browsing=p">样本与覆盖率</button>
           <button @click="ink=p">在线书写 · {{ p.ink_count }} 页</button>
           <button @click="gallery=p">手稿原件 · {{ p.original_count }} 张</button>
           <footer><button class="primary sheet" @click="templateProfile = p">采样模板</button>
