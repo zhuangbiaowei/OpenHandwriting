@@ -30,14 +30,25 @@ def main():
     p.add_argument("--steps", type=int, default=10)
     p.add_argument("--font", default="/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
     p.add_argument("--adapter", type=Path, help="Reuse weights instead of training")
+    p.add_argument("--study", type=Path, help="OH-021 run.json for a new disjoint preference study")
     a = p.parse_args()
-    if not 5 <= a.steps <= 100 or not a.novel or (not a.adapter and not a.held):
+    if a.study and a.adapter:
+        p.error("Choose study or adapter replay")
+    if not 5 <= a.steps <= 100 or (not a.novel and not a.study) or (not a.adapter and not a.held):
         p.error("Expected 5–100 steps and nonempty targets")
     chars = [f.stem for f in a.samples.glob("*.png") if len(f.stem)==1 and "一"<=f.stem<="鿿"]
     if not all("一"<=c<="鿿" for c in a.held+a.novel):
         p.error("Only Chinese glyphs accepted")
     if not a.adapter:
         train = split(chars, a.held, a.novel, 19)
+    if a.study:
+        prior = json.loads(a.study.read_text(encoding="utf-8"))
+        refs = prior["refs"]
+        prior_seen = set(refs + prior["training"] + list(prior["held"]))
+        if (len(set(a.held)) != 30 or len(a.held) != 30 or prior_seen.intersection(a.held)
+                or len(refs) != 8 or len(set(refs)) != 8 or not set(refs) <= set(train)):
+            p.error("Expected 30 fresh targets and 8 distinct existing references")
+        train = refs + [c for c in train if c not in refs]
     torch.set_num_threads(2)
     torch.manual_seed(21)
     sys.path.insert(0, str(a.repo.resolve()))
@@ -48,6 +59,8 @@ def main():
     opt = sample.arg_parse()
     pipe = sample.load_fontdiffuer_pipeline(opt)
     model = pipe.model.eval().requires_grad_(False)
+    if a.study:
+        model.unet.to(memory_format=torch.channels_last)
     schedule = sample.build_ddpm_scheduler(args=opt)
     font = ImageFont.truetype(a.font, 80, index=2)
     a.out.mkdir(parents=True, exist_ok=False)
@@ -95,9 +108,10 @@ def main():
         # Learn a channel-wise gain and shift on the mean style feature.
         gain = torch.nn.Parameter(torch.zeros_like(fused[:, :, :1, :1]))
         shift = torch.nn.Parameter(torch.zeros_like(gain))
-        optimizer = torch.optim.Adam([gain, shift], lr=.015)
+        optimizer = torch.optim.Adam([gain, shift], lr=.003 if a.study else .015)
         losses = []
-        for i, c in enumerate(train[8:24]):
+        fitting = train[8:] if a.study else train[8:24]
+        for i, c in enumerate(fitting):
             src, target = pair(c)
             t = torch.tensor([[250, 500, 700, 400][i%4]])
             noise = torch.randn_like(target)
@@ -114,7 +128,7 @@ def main():
         tuned = (fused*(1+gain)+shift).detach()
         torch.save(dict(gain=gain.detach(), shift=shift.detach(), fused=fused, residual=residual),
                    a.out/"adapter.pt")
-        meta = dict(refs=refs, training=train[8:24], held=a.held, novel=a.novel,
+        meta = dict(refs=refs, training=fitting, held=a.held, novel=a.novel,
                     losses=losses, steps=a.steps, parameters=gain.numel()+shift.numel())
         (a.out/"run.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
 
@@ -140,7 +154,7 @@ def main():
     if a.adapter:
         generate("tuned", a.novel, tuned, residual)
         return
-    for i in range(2):
+    for i in range(1 if a.study else 2):
         generate("single"+str(i), a.held, *style([refs[i]]))
     generate("mean", a.held, fused, residual)
     generate("tuned", a.held+a.novel, tuned, residual)

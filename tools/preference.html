@@ -1,0 +1,124 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OH-022 · 你的笔迹盲选</title>
+<style>
+*{box-sizing:border-box}body{background:#f8f7f2;color:#153f3b;margin:0;font:16px/1.6 system-ui,sans-serif}
+main{max-width:930px;margin:4vh auto;padding:16px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{letter-spacing:1px;font:14px monospace}h1{font-size:clamp(22px,4vw,34px);margin:26px 0 4px}p{margin:6px 0 20px}
+progress{width:100%;accent-color:#007764;height:8px;margin:14px 0}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0 20px}
+button,.file{cursor:pointer;border:1px solid #acbdb6;border-radius:10px;background:white;color:inherit;font:inherit;padding:9px 15px}
+button:disabled{opacity:.4;cursor:default}button:not(:disabled):hover,.file:hover{border-color:#007764}
+#cards>*{border-radius:14px;padding:12px 5px;text-align:center;min-width:0}
+#cards img{display:block;width:100%;max-width:180px;margin:10px auto;background:white;border-radius:6px}
+#cards div{background:#deebe5}.on{outline:3px solid #007764;background:#ebfff8}
+.primary{color:white;background:#006c5c}footer{border-top:1px solid #cbd5ce;padding-top:16px;margin-top:30px}
+small{color:#536c65;display:block;margin:12px 0}#grid{display:grid;grid-template-columns:repeat(15,1fr);gap:5px;margin:22px 0}
+#grid button{font-size:14px;padding:6px 0}.done{background:#d5eae0}#result{background:white;border-radius:14px;padding:18px;margin:18px 0}
+#result img{width:15%;max-width:110px}#result div{display:flex;align-items:center;gap:10px;border-top:1px solid #ddd;padding:6px 0}
+@media(max-width:620px){#cards{grid-template-columns:repeat(2,1fr);gap:8px}#cards img{width:26vw;margin:3px auto}#grid{grid-template-columns:repeat(10,1fr)}main{margin:0 auto}h1{margin-top:10px}button,.file{padding:7px 10px;font-size:14px}}
+</style>
+<main><header><b>OpenHandwriting / 022</b><span id="count"></span></header>
+<progress max="30" value="0"></progress>
+<h1>哪一个最像你写的字？</h1>
+<p>对照原稿，留意起笔、转折和连笔。候选顺序每题不同，没有合适的可以选「都不像」。</p>
+<div class="line"><b id="position"></b><span id="phase"></span></div>
+<div id="cards"></div>
+<nav><button id="prev">上一题</button><button id="none">都不像</button><button class="primary" id="next">下一题</button></nav>
+<div id="grid"></div><button disabled class="primary" id="finish">完成并查看结果</button>
+<small>前 20 题学习偏好，后 10 题验证预测。选「都不像」的题只统计拒选，不参与排名训练或命中率计算。</small>
+<section hidden id="result"></section>
+<footer><div class="line"><button id="save">导出选择文件</button><label class="file">恢复选择<input type="file" accept=".json" hidden id="load"></label></div>
+<small id="status"></small><small>全程离线。可用 A、B、C、X 和方向键。离开前建议导出 JSON，换设备可导入。文件含个人选择和模型参数，不含图片。</small></footer>
+</main>
+<script>
+/*RANKER*/
+const data=/*BALLOT*/, $=id=>document.getElementById(id)
+const key='oh22-'+data.id, names={single0:'单字「'+data.ref+'」',mean:'八字融合',tuned:'融合＋微调'}
+let at=0, votes=Array(30).fill(null)
+function image(b){return '<img alt="字形" src="data:image/png;base64,'+b+'">'}
+function go(i){at=Math.max(0,Math.min(i,29));render()}
+function select(i){
+  votes[at]=i
+  $('result').hidden=true
+  try{localStorage.setItem(key,JSON.stringify(votes));$('status').textContent='已在当前浏览器保存进度。'}
+  catch{$('status').textContent='浏览器未允许保存，请导出选择文件。'}
+  render()
+}
+function render(){
+  const r=data.rows[at], n=votes.filter(v=>v!==null).length
+  $('count').textContent='已选 '+n+' / 30'
+  document.querySelector('progress').value=n
+  $('position').textContent='第 '+(at+1)+' 题 · '+r.char
+  $('phase').textContent=at<20?'偏好学习':'独立验证'
+  $('cards').innerHTML='<div>原稿'+image(r.original)+'</div>'
+  r.options.forEach((o,i)=>{
+    const b=document.createElement('button')
+    b.innerHTML='ABC'[i]+image(o.image)
+    b.onclick=()=>select(i)
+    b.className=votes[at]===i?'on':''
+    b.setAttribute('aria-pressed',String(votes[at]===i))
+    $('cards').append(b)
+  })
+  $('none').className=votes[at]===-1?'on':''
+  $('prev').disabled=at===0
+  $('next').disabled=at===29&&n===30
+  $('next').textContent=at===29&&n<30?'前往未选题':'下一题'
+  $('finish').disabled=n!==30
+  $('grid').replaceChildren()
+  data.rows.forEach((row,i)=>{
+    const b=document.createElement('button')
+    b.textContent=row.char
+    b.className=(i===at?'on ':'')+(votes[i]!==null?'done':'')
+    b.onclick=()=>go(i)
+    $('grid').append(b)
+  })
+}
+$('prev').onclick=()=>go(at-1)
+$('next').onclick=()=>go(at===29?votes.indexOf(null):at+1)
+$('none').onclick=()=>select(-1)
+function valid(v){return Array.isArray(v)&&v.length===30&&v.every(x=>[null,-1,0,1,2].includes(x))}
+try{const v=JSON.parse(localStorage.getItem(key));if(valid(v))votes=v}catch{}
+go(Math.max(0,votes.indexOf(null)))
+function snapshot(){
+  const complete=!votes.includes(null)
+  return {version:1,id:data.id,votes,answers:votes.map((v,i)=>({char:data.rows[i].char,
+    choice:v===null?null:v===-1?'X':'ABC'[v],method:v===null?null:v===-1?'none':data.rows[i].options[v].method})),
+    features:data.features,model:complete?evaluate(data,votes):null}
+}
+$('finish').onclick=()=>{
+  const m=evaluate(data,votes)
+  const total={single0:0,mean:0,tuned:0,none:0}
+  snapshot().answers.forEach(v=>total[v.method]++)
+  const box=$('result')
+  box.innerHTML='<b>本轮选择</b><p>'+Object.entries(total).map(([k,n])=>(names[k]||'都不像')+' '+n+' 票').join(' · ')+'</p>'+
+    '<b>后 10 题预测</b><p>'+(m.n?'仅用上轮四票命中 '+m.oldHits+'/'+m.n+'，加入本轮前 20 题后命中 '+m.hits+'/'+m.n+'。':'没有可计分的选择。')+'</p>'+
+    '<small>下列各行依次为原稿、模型首选和你的选择。请导出选择文件，保留评估和更新后的参数。</small>'
+  data.rows.slice(20).forEach((r,i)=>{
+    const v=votes[20+i],p=best(m.frozen,r)
+    box.innerHTML+='<div>'+r.char+image(r.original)+image(r.options[p].image)+(v<0?'都不像':image(r.options[v].image)+(v===p?'命中':'未命中'))+'</div>'
+  })
+  box.hidden=false;box.scrollIntoView()
+}
+$('save').onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'}))
+  link.download='OH-022-votes.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+}
+$('load').onchange=async e=>{
+  try{
+    const state=JSON.parse(await e.target.files[0].text())
+    if(state.id!==data.id||!valid(state.votes))throw Error()
+    votes=state.votes;go(Math.max(0,votes.indexOf(null)));select(votes[at])
+    $('status').textContent='已恢复选择。'
+  }catch{$('status').textContent='文件无效或来自另一份盲测。'}
+  e.target.value=''
+}
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return
+  const i=['a','b','c','x'].indexOf(e.key.toLowerCase())
+  if(i>=0)select(i===3?-1:i)
+  if(e.key==='ArrowRight')go(at+1)
+  if(e.key==='ArrowLeft')go(at-1)
+})
+</script></html>
