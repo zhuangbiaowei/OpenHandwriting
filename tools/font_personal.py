@@ -36,7 +36,12 @@ def main():
     p.add_argument("--targets", help="Additional unseen characters instead of the held-out study")
     p.add_argument("--quality", help="Probe held-out or new targets with structural references")
     p.add_argument("--sweep", action="store_true", help="Compare 8/15/20/30 steps")
+    tune = p.add_mutually_exclusive_group()
+    tune.add_argument("--finetune", type=int, metavar="N")
+    tune.add_argument("--head", type=Path, help="Replay OH-025 output layers")
     a = p.parse_args()
+    if (a.finetune is not None or a.head) and not a.quality:
+        p.error("OH-025 requires --quality and --structure")
     if a.quality and (not a.structure or a.targets):
         p.error("Use --quality with --structure and without --targets")
     if a.sweep and not a.quality:
@@ -123,6 +128,8 @@ def main():
         pool = prev["refs"] + prev["training"]
         if set(pool) & set(a.held) or not set(pool) <= set(chars):
             p.error("Reference leakage or missing samples")
+        if a.finetune is not None and not 1 <= a.finetune <= len(prev["training"]):
+            p.error("Invalid training count")
         choose = selector(pool, load_ids(a.ids), template)
         selection = {c: choose(c) for c in a.held}
         (a.out/"selection.json").write_text(json.dumps(selection, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -183,6 +190,16 @@ def main():
 
     if a.quality:
         from quality import run
+        if a.finetune:
+            from finetune import fit
+            weights, info = fit(model.unet, prev["training"][:a.finetune], choose,
+                                pair, encode, style, predict, schedule)
+            torch.save(weights, a.out/"head.pt")
+            (a.out/"fit.json").write_text(json.dumps(info, ensure_ascii=False, indent=2),
+                                         encoding="utf-8")
+        elif a.head:
+            from finetune import restore
+            restore(model.unet, a.head)
         def draw(c, steps, offset):
             rows = selection[c]
             return generate(f"s{steps}-r{offset}", c, *style([r["char"] for r in rows]),

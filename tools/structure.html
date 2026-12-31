@@ -34,7 +34,13 @@ button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){border-co
 <p><small id="status"></small></p><small>离线使用。按 A、B、T、X 选择，方向键换题。关闭前建议导出 JSON，文件不含笔迹图片。</small></main>
 <script>
 const data=/*PAYLOAD*/
-const $=id=>document.getElementById(id),rows=data.cards,key='oh23-'+data.id
+const $=id=>document.getElementById(id),rows=data.cards,key=(data.study || 'oh23')+'-'+data.id
+const tuned=data.study==='OH-025'
+if(tuned){
+ document.title='OH-025 · 笔迹对照'
+ document.querySelector('header b').textContent='OpenHandwriting / 025'
+}
+document.querySelector('progress').max=rows.length
 let i=0,votes=rows.map(()=>null)
 function valid(a){return Array.isArray(a)&&a.length===rows.length&&a.every(x=>[null,'A','B','T','X'].includes(x))}
 function img(s){return '<img alt="字形" src="data:image/png;base64,'+s+'">'}
@@ -71,19 +77,19 @@ $('tie').onclick=()=>choose('T');$('none').onclick=()=>choose('X')
 function result(j){
  const v=votes[j]
  if(v===null)return null
- return v==='X'?'none':v==='T'?'tie':v==='AB'[rows[j].dynamic]?'dynamic':'fixed'
+ return v==='X'?'none':v==='T'?'tie':v==='AB'[rows[j].dynamic]?(tuned?'tuned':'dynamic'):(tuned?'base':'fixed')
 }
 function group(title,filter){
  const list=rows.map((r,j)=>filter(r)?result(j):null).filter(Boolean)
  if(!list.length)return ''
- return '<tr><td>'+title+'</td>'+['dynamic','fixed','tie','none'].map(k=>'<td>'+list.filter(v=>v===k).length+'</td>').join('')+'</tr>'
+ return '<tr><td>'+title+'</td>'+(tuned?['tuned','base','tie','none']:['dynamic','fixed','tie','none']).map(k=>'<td>'+list.filter(v=>v===k).length+'</td>').join('')+'</tr>'
 }
 $('finish').onclick=()=>{
  const el=$('summary')
- el.innerHTML='<b>本轮偏好</b><table><tr><th>分组</th><th>动态</th><th>固定</th><th>相近</th><th>拒选</th></tr>'+
+ el.innerHTML='<b>本轮偏好</b><table><tr><th>分组</th><th>'+(tuned?'微调':'动态')+'</th><th>'+(tuned?'基线':'固定')+'</th><th>相近</th><th>拒选</th></tr>'+
  group('全部',()=>true)+group('同位置部件',r=>r.matched)+group('其他',r=>!r.matched)+group('上轮拒选',r=>r.rejected)+
- '</table><p><small>上轮拒选与前两类有重叠。动态组每题更换参考字，固定组沿用同一组八字。</small></p>'+
- '<table><tr><th>字</th><th>动态侧</th><th>选择</th><th>动态参考字</th></tr>'+
+ '</table><p><small>'+(tuned?'两组使用相同的动态参考字，仅微调组更新了模型输出层。':'上轮拒选与前两类有重叠。动态组每题更换参考字，固定组沿用同一组八字。')+'</small></p>'+
+ '<table><tr><th>字</th><th>'+(tuned?'微调':'动态')+'侧</th><th>选择</th><th>动态参考字</th></tr>'+
  rows.map((r,j)=>'<tr><td>'+r.char+'</td><td>'+'AB'[r.dynamic]+'</td><td>'+votes[j]+'</td><td>'+r.refs+'</td></tr>').join('')+'</table>'
  el.hidden=false;el.scrollIntoView()
 }
@@ -91,7 +97,7 @@ $('save').onclick=()=>{
  const a=document.createElement('a')
  const state={id:data.id,votes,answers:rows.map((r,j)=>({char:r.char,choice:votes[j],method:result(j)}))}
  a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}))
- a.download='OH-023-votes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+ a.download=(data.study || 'OH-023')+'-votes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 $('load').onchange=async e=>{
  try{
