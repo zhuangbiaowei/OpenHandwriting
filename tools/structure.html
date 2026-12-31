@@ -1,0 +1,113 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OH-023 · 笔迹对照</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f5ef;color:#163b39;margin:0;font:16px/1.55 system-ui,sans-serif}
+main{max-width:840px;margin:3vh auto;padding:20px}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{font:15px monospace}progress{width:100%;accent-color:#166554;margin:18px 0}
+h1{font-size:clamp(24px,4vw,34px);margin:0}p{margin:6px 0 18px}small{color:#526965}
+button,label{font:inherit;background:white;border:1px solid #aac0b9;color:inherit;border-radius:10px;padding:9px 15px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){border-color:#006c57}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+#cards>*{padding:10px;border-radius:14px;text-align:center;min-width:0}
+#cards div{background:#deeae5}img{display:block;width:100%;max-width:184px;margin:12px auto;background:white;border-radius:7px}
+#extra{display:flex;gap:12px;margin-bottom:20px}#extra button{flex:1}
+.on{outline:3px solid #00745c;background:#eafbf4}
+#grid{display:grid;grid-template-columns:repeat(15,1fr);gap:6px;margin:20px 0}
+#grid button{padding:6px 0;font-size:15px}.done{background:#d1e8e0}
+.primary{background:#135e51;color:white}footer{border-top:1px solid #b4cac2;padding-top:16px;margin-top:25px}
+#summary{margin:20px 0;background:white;padding:14px;border-radius:12px}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}td,th{padding:6px;border-bottom:1px solid #e0e8e5}
+@media(max-width:570px){main{padding:12px;margin:8px auto}#grid{grid-template-columns:repeat(10,1fr)}#cards{gap:6px}#cards>*{padding:5px}button,label{font-size:14px;padding:8px}td,th{font-size:12px;padding:4px}}
+</style>
+<main><header><b>OpenHandwriting / 023</b><span id="counter"></span></header>
+<progress max="30" value="0"></progress>
+<h1>哪一个更像你的字？</h1>
+<p>对照原稿，看笔画、重心和连笔。每题的 A、B 顺序独立打乱。</p>
+<b id="pos"></b><div id="cards"></div>
+<div id="extra"><button id="tie">差不多，都能接受</button><button id="none">都不像</button></div>
+<nav><button id="prev">上一题</button><small>可随时改选</small><button id="next" class="primary">下一题</button></nav>
+<div id="grid"></div>
+<button class="primary" id="finish" disabled>揭晓结果与参考字</button>
+<section id="summary" hidden></section>
+<footer><button id="save">导出选择文件</button><label>恢复进度<input hidden id="load" type="file" accept=".json"></label></footer>
+<p><small id="status"></small></p><small>离线使用。按 A、B、T、X 选择，方向键换题。关闭前建议导出 JSON，文件不含笔迹图片。</small></main>
+<script>
+const data=/*PAYLOAD*/
+const $=id=>document.getElementById(id),rows=data.cards,key='oh23-'+data.id
+let i=0,votes=rows.map(()=>null)
+function valid(a){return Array.isArray(a)&&a.length===rows.length&&a.every(x=>[null,'A','B','T','X'].includes(x))}
+function img(s){return '<img alt="字形" src="data:image/png;base64,'+s+'">'}
+function go(n){
+ i=Math.max(0,Math.min(n,rows.length-1))
+ const r=rows[i],total=votes.filter(x=>x!==null).length
+ $('pos').textContent='第 '+(i+1)+' 题　'+r.char
+ $('counter').textContent='已选 '+total+' / '+rows.length
+ document.querySelector('progress').value=total
+ $('cards').innerHTML='<div>原稿'+img(r.orig)+'</div>'
+ r.options.forEach((s,j)=>{
+  const b=document.createElement('button'),v='AB'[j]
+  b.innerHTML=v+img(s);b.onclick=()=>choose(v);b.classList.toggle('on',votes[i]===v);$('cards').append(b)
+ })
+ $('tie').classList.toggle('on',votes[i]==='T');$('none').classList.toggle('on',votes[i]==='X')
+ $('prev').disabled=i===0;$('next').disabled=i===rows.length-1&&total===rows.length
+ $('next').textContent=i===rows.length-1&&total<rows.length?'前往未选题':'下一题'
+ $('grid').replaceChildren()
+ rows.forEach((row,j)=>{
+  const b=document.createElement('button');b.textContent=row.char;b.onclick=()=>go(j)
+  b.className=(i===j?'on ':'')+(votes[j]!==null?'done':'');$('grid').append(b)
+ })
+ $('finish').disabled=total!==rows.length
+}
+function choose(v){
+ votes[i]=v;$('summary').hidden=true
+ try{localStorage.setItem(key,JSON.stringify(votes));$('status').textContent='进度已在当前浏览器保存。'}
+ catch{$('status').textContent='浏览器未允许保存，请导出选择文件。'}
+ go(i)
+}
+$('prev').onclick=()=>go(i-1)
+$('next').onclick=()=>go(i===rows.length-1?votes.indexOf(null):i+1)
+$('tie').onclick=()=>choose('T');$('none').onclick=()=>choose('X')
+function result(j){
+ const v=votes[j]
+ if(v===null)return null
+ return v==='X'?'none':v==='T'?'tie':v==='AB'[rows[j].dynamic]?'dynamic':'fixed'
+}
+function group(title,filter){
+ const list=rows.map((r,j)=>filter(r)?result(j):null).filter(Boolean)
+ if(!list.length)return ''
+ return '<tr><td>'+title+'</td>'+['dynamic','fixed','tie','none'].map(k=>'<td>'+list.filter(v=>v===k).length+'</td>').join('')+'</tr>'
+}
+$('finish').onclick=()=>{
+ const el=$('summary')
+ el.innerHTML='<b>本轮偏好</b><table><tr><th>分组</th><th>动态</th><th>固定</th><th>相近</th><th>拒选</th></tr>'+
+ group('全部',()=>true)+group('同位置部件',r=>r.matched)+group('其他',r=>!r.matched)+group('上轮拒选',r=>r.rejected)+
+ '</table><p><small>上轮拒选与前两类有重叠。动态组每题更换参考字，固定组沿用同一组八字。</small></p>'+
+ '<table><tr><th>字</th><th>动态侧</th><th>选择</th><th>动态参考字</th></tr>'+
+ rows.map((r,j)=>'<tr><td>'+r.char+'</td><td>'+'AB'[r.dynamic]+'</td><td>'+votes[j]+'</td><td>'+r.refs+'</td></tr>').join('')+'</table>'
+ el.hidden=false;el.scrollIntoView()
+}
+$('save').onclick=()=>{
+ const a=document.createElement('a')
+ const state={id:data.id,votes,answers:rows.map((r,j)=>({char:r.char,choice:votes[j],method:result(j)}))}
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}))
+ a.download='OH-023-votes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+$('load').onchange=async e=>{
+ try{
+  const state=JSON.parse(await e.target.files[0].text())
+  if(state.id!==data.id||!valid(state.votes))throw Error()
+  votes=state.votes;go(Math.max(0,votes.indexOf(null)));choose(votes[i])
+ }catch{$('status').textContent='文件无效或题本不匹配。'}
+ e.target.value=''
+}
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ const k=e.key.toUpperCase()
+ if(['A','B','T','X'].includes(k))choose(k)
+ if(e.key==='ArrowRight')go(i+1)
+ if(e.key==='ArrowLeft')go(i-1)
+})
+try{const v=JSON.parse(localStorage.getItem(key));if(valid(v))votes=v}catch{}
+go(Math.max(0,votes.indexOf(null)))
+</script></html>

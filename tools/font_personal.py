@@ -31,15 +31,27 @@ def main():
     p.add_argument("--font", default="/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
     p.add_argument("--adapter", type=Path, help="Reuse weights instead of training")
     p.add_argument("--study", type=Path, help="OH-021 run.json for a new disjoint preference study")
+    p.add_argument("--structure", type=Path, help="OH-022 run.json")
+    p.add_argument("--ids", type=Path, help="CJKVI ids.txt")
+    p.add_argument("--targets", help="Additional unseen characters instead of the held-out study")
     a = p.parse_args()
+    if a.targets and not a.structure:
+        p.error("--targets requires --structure")
+    if a.structure:
+        if not a.ids or a.adapter or a.study:
+            p.error("Structure mode requires --ids and an unmodified base model")
+        prev = json.loads(a.structure.read_text(encoding="utf-8"))
+        a.held, a.novel, a.steps = a.targets or prev["held"], "", prev["steps"]
     if a.study and a.adapter:
         p.error("Choose study or adapter replay")
-    if not 5 <= a.steps <= 100 or (not a.novel and not a.study) or (not a.adapter and not a.held):
+    if not 5 <= a.steps <= 100 or (not a.novel and not a.study and not a.structure) or (not a.adapter and not a.held):
         p.error("Expected 5–100 steps and nonempty targets")
     chars = [f.stem for f in a.samples.glob("*.png") if len(f.stem)==1 and "一"<=f.stem<="鿿"]
     if not all("一"<=c<="鿿" for c in a.held+a.novel):
         p.error("Only Chinese glyphs accepted")
-    if not a.adapter:
+    if a.targets and set(chars).intersection(a.targets):
+        p.error("Targets must be unseen")
+    if not a.adapter and not a.structure:
         train = split(chars, a.held, a.novel, 19)
     if a.study:
         prior = json.loads(a.study.read_text(encoding="utf-8"))
@@ -59,7 +71,7 @@ def main():
     opt = sample.arg_parse()
     pipe = sample.load_fontdiffuer_pipeline(opt)
     model = pipe.model.eval().requires_grad_(False)
-    if a.study:
+    if a.study or a.structure:
         model.unet.to(memory_format=torch.channels_last)
     schedule = sample.build_ddpm_scheduler(args=opt)
     font = ImageFont.truetype(a.font, 80, index=2)
@@ -97,7 +109,15 @@ def main():
     blank = torch.ones(1, 3, 96, 96)
     blank_style = model.style_encoder(blank)[0]
     blank_content = encode(blank)
-    if a.adapter:
+    if a.structure:
+        from structure import load_ids, selector
+        pool = prev["refs"] + prev["training"]
+        if set(pool) & set(a.held) or not set(pool) <= set(chars):
+            p.error("Reference leakage or missing samples")
+        choose = selector(pool, load_ids(a.ids), template)
+        selection = {c: choose(c) for c in a.held}
+        (a.out/"selection.json").write_text(json.dumps(selection, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif a.adapter:
         data = torch.load(a.adapter, map_location="cpu", weights_only=True)
         tuned = data["fused"]*(1+data["gain"])+data["shift"]
         residual = data["residual"]
@@ -135,7 +155,7 @@ def main():
     @torch.no_grad()
     def generate(name, labels, embedding, res):
         folder = a.out/name
-        folder.mkdir()
+        folder.mkdir(exist_ok=True)
         features = torch.cat([blank_style, embedding])
         style_res = [torch.cat([b, r]) for b,r in zip(blank_content,res,strict=True)]
         for c in labels:
@@ -151,6 +171,11 @@ def main():
             img.save(folder/(c+".png"))
             print(name,c,flush=True)
 
+    if a.structure:
+        generate("control", a.held if a.targets else a.held[:1], *style(prev["refs"]))
+        for c, rows in selection.items():
+            generate("dynamic", c, *style([r["char"] for r in rows]))
+        return
     if a.adapter:
         generate("tuned", a.novel, tuned, residual)
         return
