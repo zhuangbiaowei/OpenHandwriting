@@ -53,7 +53,11 @@ def main():
     parser.add_argument("--count", type=int, default=15)
     parser.add_argument("--seed", type=int, default=19)
     parser.add_argument("--white-ink", action="store_true")
+    parser.add_argument("--record-pen", action="store_true", help="Save raw pen state scores")
+    parser.add_argument("--lift-bias", type=float, default=0.0)
     args = parser.parse_args()
+    if not 0 <= args.lift_bias <= 6:
+        parser.error("Expected a lift bias between 0 and 6")
     root, text = args.root, args.text
     verify(root)
     content = pickle.loads((root / "Chinese_content.pkl").read_bytes())
@@ -79,6 +83,18 @@ def main():
         style = torch.tensor(np.stack([v["img"] for v in refs]), dtype=torch.float32)
         style = style.reshape(1, len(refs), 1, 64, 64).to(args.device) / 255
         batch_size = 8 if args.samples else 4
+        logits, steps = [], []
+        if args.record_pen:
+            model.EmbtoSeq.register_forward_hook(
+                lambda module, inputs, output: steps.append(output[:, :3].detach().clone()))
+        if args.lift_bias:
+            def adjust_lift(module, inputs, output):
+                # Keep the original end-of-sequence decision.
+                adjusted = output.clone()
+                active = output[:, :3].argmax(-1) != 2
+                adjusted[active, 1] += args.lift_bias
+                return adjusted
+            model.EmbtoSeq.register_forward_hook(adjust_lift)
         start = time.monotonic()
         result = []
         with torch.inference_mode():
@@ -87,6 +103,10 @@ def main():
                 x = torch.tensor(batch, dtype=torch.float32, device=args.device)[:, None] / 255
                 y = model.inference(style.repeat(len(x), 1, 1, 1, 1), x, 120)
                 result.extend(y.cpu().numpy())
+                if args.record_pen:
+                    scores = torch.stack(steps, dim=1).cpu().numpy()
+                    logits.extend(np.pad(scores, ((0, 0), (0, 120-scores.shape[1]), (0, 0))))
+                    steps.clear()
         elapsed = time.monotonic() - start
         sheet = Image.new("L", (min(8, len(text))*160, ((len(text)+7)//8)*160), 255)
         lengths = []
@@ -103,7 +123,9 @@ def main():
         args.out.mkdir(parents=True, exist_ok=False)
         sheet.save(args.out / ("OH-019.png" if args.samples else "OH-018.png"))
         np.save(args.out / "trajectory.npy", np.stack(result))
-        report = dict(text=text, count=len(refs), seed=args.seed if args.samples else None, revision=REV, device=args.device, torch=str(torch.__version__),
+        if args.record_pen:
+            np.save(args.out / "pen.npy", np.stack(logits))
+        report = dict(text=text, lift_bias=args.lift_bias, count=len(refs), seed=args.seed if args.samples else None, revision=REV, device=args.device, torch=str(torch.__version__),
                       references="".join(v["label"] for v in refs), seconds=elapsed,
                       steps=lengths, vocabulary=len(content), parameters=sum(p.numel() for p in model.parameters()))
         info = json.dumps(report, ensure_ascii=False, indent=2)

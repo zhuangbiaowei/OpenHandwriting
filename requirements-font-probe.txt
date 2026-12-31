@@ -1,0 +1,11 @@
+-r requirements-sdt.txt
+diffusers==0.22.0
+accelerate==0.30.1
+transformers==4.38.2
+huggingface_hub==0.25.2
+kornia==0.7.2
+info-nce-pytorch
+pygame
+fonttools
+opencv-python-headless
+pyyaml
