@@ -1,0 +1,150 @@
+"""OH-021. CPU FontDiffuser adapter experiment, opaque grayscale samples."""
+import argparse
+import json
+import random
+import sys
+from pathlib import Path
+
+import torch
+from PIL import Image, ImageOps, ImageFont, ImageDraw
+
+
+def split(chars, held, novel, seed):
+    if set(novel) & set(chars) or not set(held) <= set(chars):
+        raise ValueError("Invalid holdout or novel labels")
+    train = sorted(set(chars) - set(held))
+    random.Random(seed).shuffle(train)
+    if len(train) < 24:
+        raise ValueError("Need at least 24 training labels")
+    return train
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("repo", type=Path)
+    p.add_argument("samples", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument("--white-ink", action="store_true")
+    p.add_argument("--held", default="木花书公")
+    p.add_argument("--novel", default="春风拂柳燕子归巢暮雨初歇月映江南")
+    p.add_argument("--steps", type=int, default=10)
+    p.add_argument("--font", default="/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+    p.add_argument("--adapter", type=Path, help="Reuse weights instead of training")
+    a = p.parse_args()
+    if not 5 <= a.steps <= 100 or not a.novel or (not a.adapter and not a.held):
+        p.error("Expected 5–100 steps and nonempty targets")
+    chars = [f.stem for f in a.samples.glob("*.png") if len(f.stem)==1 and "一"<=f.stem<="鿿"]
+    if not all("一"<=c<="鿿" for c in a.held+a.novel):
+        p.error("Only Chinese glyphs accepted")
+    if not a.adapter:
+        train = split(chars, a.held, a.novel, 19)
+    torch.set_num_threads(2)
+    torch.manual_seed(21)
+    sys.path.insert(0, str(a.repo.resolve()))
+    import sample
+    sys.argv = ["sample.py", "--demo", "--device", "cpu", "--ckpt_dir", str(a.repo/"ckpt"),
+                "--algorithm_type", "dpmsolver++", "--guidance_type", "classifier-free",
+                "--guidance_scale", "7.5", "--num_inference_steps", str(a.steps), "--method", "multistep"]
+    opt = sample.arg_parse()
+    pipe = sample.load_fontdiffuer_pipeline(opt)
+    model = pipe.model.eval().requires_grad_(False)
+    schedule = sample.build_ddpm_scheduler(args=opt)
+    font = ImageFont.truetype(a.font, 80, index=2)
+    a.out.mkdir(parents=True, exist_ok=False)
+
+    def template(c):
+        content = Image.new("RGB", (96, 96), "white")
+        ImageDraw.Draw(content).text((48, 48), c, fill="black", font=font, anchor="mm")
+        return content
+
+    def pair(c):
+        content = template(c)
+        mask = Image.open(a.samples/(c+".png")).convert("L")
+        if not a.white_ink:
+            mask = ImageOps.invert(mask)
+        mask = ImageOps.contain(mask, (84, 84))
+        ink = Image.new("RGB", (96, 96), "white")
+        ink.paste(ImageOps.invert(mask), ((96-mask.width)//2, (96-mask.height)//2))
+        return sample.image_process(opt, content, ink)[:2]
+
+    def encode(x):
+        last, residual = model.content_encoder(x)
+        return list(residual)+[last]
+
+    def style(labels):
+        images = torch.cat([pair(c)[1] for c in labels])
+        embedding = model.style_encoder(images)[0].mean(0, keepdim=True)
+        return embedding, [v.mean(0, keepdim=True) for v in encode(images)]
+
+    def predict(x, t, features, content, residual):
+        states = [features, list(content), features.flatten(2).transpose(1, 2), list(residual)]
+        return model.unet(x, t, encoder_hidden_states=states,
+                          content_encoder_downsample_size=opt.content_encoder_downsample_size)[0]
+
+    blank = torch.ones(1, 3, 96, 96)
+    blank_style = model.style_encoder(blank)[0]
+    blank_content = encode(blank)
+    if a.adapter:
+        data = torch.load(a.adapter, map_location="cpu", weights_only=True)
+        tuned = data["fused"]*(1+data["gain"])+data["shift"]
+        residual = data["residual"]
+    else:
+        refs = train[:8]
+        fused, residual = style(refs)
+        print("refs", refs, fused.shape, flush=True)
+        # Learn a channel-wise gain and shift on the mean style feature.
+        gain = torch.nn.Parameter(torch.zeros_like(fused[:, :, :1, :1]))
+        shift = torch.nn.Parameter(torch.zeros_like(gain))
+        optimizer = torch.optim.Adam([gain, shift], lr=.015)
+        losses = []
+        for i, c in enumerate(train[8:24]):
+            src, target = pair(c)
+            t = torch.tensor([[250, 500, 700, 400][i%4]])
+            noise = torch.randn_like(target)
+            noisy = schedule.add_noise(target, noise, t)
+            optimizer.zero_grad()
+            pred = predict(noisy, t, fused*(1+gain)+shift, encode(src), residual)
+            loss = (noise-pred).square().mean()
+            if not torch.isfinite(loss):
+                raise ValueError("Non-finite training loss")
+            loss.backward()
+            optimizer.step()
+            losses.append(loss.item())
+            print(i, losses[-1], flush=True)
+        tuned = (fused*(1+gain)+shift).detach()
+        torch.save(dict(gain=gain.detach(), shift=shift.detach(), fused=fused, residual=residual),
+                   a.out/"adapter.pt")
+        meta = dict(refs=refs, training=train[8:24], held=a.held, novel=a.novel,
+                    losses=losses, steps=a.steps, parameters=gain.numel()+shift.numel())
+        (a.out/"run.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
+
+    @torch.no_grad()
+    def generate(name, labels, embedding, res):
+        folder = a.out/name
+        folder.mkdir()
+        features = torch.cat([blank_style, embedding])
+        style_res = [torch.cat([b, r]) for b,r in zip(blank_content,res,strict=True)]
+        for c in labels:
+            src = sample.image_process(opt, template(c), Image.new("RGB", (96, 96), "white"))[0]
+            contents = encode(torch.cat([blank,src]))
+            def cached(x, t, cond, **kwargs):
+                return predict(x, t, features, contents, style_res)
+            model.forward = cached
+            img = pipe.generate(content_images=src, style_images=blank, batch_size=1, order=opt.order,
+                num_inference_step=a.steps, content_encoder_downsample_size=opt.content_encoder_downsample_size,
+                algorithm_type=opt.algorithm_type, skip_type=opt.skip_type, method=opt.method,
+                correcting_x0_fn=opt.correcting_x0_fn, generator=torch.Generator().manual_seed(21+ord(c)))[0]
+            img.save(folder/(c+".png"))
+            print(name,c,flush=True)
+
+    if a.adapter:
+        generate("tuned", a.novel, tuned, residual)
+        return
+    for i in range(2):
+        generate("single"+str(i), a.held, *style([refs[i]]))
+    generate("mean", a.held, fused, residual)
+    generate("tuned", a.held+a.novel, tuned, residual)
+
+
+if __name__ == "__main__":
+    main()
