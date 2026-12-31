@@ -49,15 +49,23 @@ def main():
     parser.add_argument("--text", default="春风吹绿江南雨夜听松雪落满城星辰")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--samples", type=Path)
+    parser.add_argument("--count", type=int, default=15)
+    parser.add_argument("--seed", type=int, default=19)
+    parser.add_argument("--white-ink", action="store_true")
     args = parser.parse_args()
     root, text = args.root, args.text
     verify(root)
     content = pickle.loads((root / "Chinese_content.pkl").read_bytes())
     if not 1 <= len(text) <= 64 or set(text) - content.keys():
         parser.error("Expected 1–64 characters from the Chinese SDT dictionary")
-    refs = [v for v in pickle.loads((root / "C045-f.pkl").read_bytes())
-            if v["label"] not in text][:15]
-    torch.set_num_threads(4)
+    if args.samples:
+        from sdt_refs import references
+        refs = references(args.samples, text, args.count, args.seed, args.white_ink)
+    else:
+        refs = [v for v in pickle.loads((root / "C045-f.pkl").read_bytes())
+                if v["label"] not in text][:15]
+    torch.set_num_threads(1 if args.samples else 4)
     torch.manual_seed(18)
     with tempfile.TemporaryDirectory() as tmp:
         prepare(root / "SDT", Path(tmp))
@@ -69,12 +77,13 @@ def main():
                                          weights_only=True), strict=True)
         model.eval().to(args.device)
         style = torch.tensor(np.stack([v["img"] for v in refs]), dtype=torch.float32)
-        style = style.reshape(1, 15, 1, 64, 64).to(args.device) / 255
+        style = style.reshape(1, len(refs), 1, 64, 64).to(args.device) / 255
+        batch_size = 8 if args.samples else 4
         start = time.monotonic()
         result = []
         with torch.inference_mode():
-            for i in range(0, len(text), 4):
-                batch = np.stack([content[c] for c in text[i:i+4]])
+            for i in range(0, len(text), batch_size):
+                batch = np.stack([content[c] for c in text[i:i+batch_size]])
                 x = torch.tensor(batch, dtype=torch.float32, device=args.device)[:, None] / 255
                 y = model.inference(style.repeat(len(x), 1, 1, 1, 1), x, 120)
                 result.extend(y.cpu().numpy())
@@ -92,9 +101,9 @@ def main():
                 raise ValueError(f"Invalid rendering: {text[i]}")
             sheet.paste(tile, (i%8*160+8, i//8*160+8))
         args.out.mkdir(parents=True, exist_ok=False)
-        sheet.save(args.out / "OH-018.png")
+        sheet.save(args.out / ("OH-019.png" if args.samples else "OH-018.png"))
         np.save(args.out / "trajectory.npy", np.stack(result))
-        report = dict(text=text, revision=REV, device=args.device, torch=str(torch.__version__),
+        report = dict(text=text, count=len(refs), seed=args.seed if args.samples else None, revision=REV, device=args.device, torch=str(torch.__version__),
                       references="".join(v["label"] for v in refs), seconds=elapsed,
                       steps=lengths, vocabulary=len(content), parameters=sum(p.numel() for p in model.parameters()))
         info = json.dumps(report, ensure_ascii=False, indent=2)
