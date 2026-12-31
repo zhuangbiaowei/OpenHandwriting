@@ -14,6 +14,8 @@ class Page(unittest.TestCase):
             path = Path(tmp)
             Image.new("L", (96, 96), 0).save(path/"甲.png")
             image = page(path, "甲，/甲。")
+            manual = page(path, "乙", {"乙": path / "甲.png"})
+            self.assertEqual(manual.getpixel((100, 100)), (23, 40, 53))
             self.assertEqual(image.getpixel((100, 100)), (23, 40, 53))
             self.assertEqual(image.getpixel((100, 244)), (23, 40, 53))
             with self.assertRaises(FileNotFoundError):

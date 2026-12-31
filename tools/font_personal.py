@@ -34,14 +34,23 @@ def main():
     p.add_argument("--structure", type=Path, help="OH-022 run.json")
     p.add_argument("--ids", type=Path, help="CJKVI ids.txt")
     p.add_argument("--targets", help="Additional unseen characters instead of the held-out study")
+    p.add_argument("--quality", help="Probe held-out or new targets with structural references")
+    p.add_argument("--sweep", action="store_true", help="Compare 8/15/20/30 steps")
     a = p.parse_args()
+    if a.quality and (not a.structure or a.targets):
+        p.error("Use --quality with --structure and without --targets")
+    if a.sweep and not a.quality:
+        p.error("--sweep requires --quality")
     if a.targets and not a.structure:
         p.error("--targets requires --structure")
     if a.structure:
         if not a.ids or a.adapter or a.study:
             p.error("Structure mode requires --ids and an unmodified base model")
         prev = json.loads(a.structure.read_text(encoding="utf-8"))
-        a.held, a.novel, a.steps = a.targets or prev["held"], "", prev["steps"]
+        a.held = a.quality or a.targets or prev["held"]
+        a.novel = ""
+        if not a.quality:
+            a.steps = prev["steps"]
     if a.study and a.adapter:
         p.error("Choose study or adapter replay")
     if not 5 <= a.steps <= 100 or (not a.novel and not a.study and not a.structure) or (not a.adapter and not a.held):
@@ -153,7 +162,7 @@ def main():
         (a.out/"run.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
 
     @torch.no_grad()
-    def generate(name, labels, embedding, res):
+    def generate(name, labels, embedding, res, steps=None, offset=0):
         folder = a.out/name
         folder.mkdir(exist_ok=True)
         features = torch.cat([blank_style, embedding])
@@ -165,12 +174,23 @@ def main():
                 return predict(x, t, features, contents, style_res)
             model.forward = cached
             img = pipe.generate(content_images=src, style_images=blank, batch_size=1, order=opt.order,
-                num_inference_step=a.steps, content_encoder_downsample_size=opt.content_encoder_downsample_size,
+                num_inference_step=steps or a.steps, content_encoder_downsample_size=opt.content_encoder_downsample_size,
                 algorithm_type=opt.algorithm_type, skip_type=opt.skip_type, method=opt.method,
-                correcting_x0_fn=opt.correcting_x0_fn, generator=torch.Generator().manual_seed(21+ord(c)))[0]
+                correcting_x0_fn=opt.correcting_x0_fn, generator=torch.Generator().manual_seed(21+ord(c)+offset))[0]
             img.save(folder/(c+".png"))
             print(name,c,flush=True)
+        return img
 
+    if a.quality:
+        from quality import run
+        def draw(c, steps, offset):
+            rows = selection[c]
+            return generate(f"s{steps}-r{offset}", c, *style([r["char"] for r in rows]),
+                            steps=steps, offset=offset)
+        report = run(list(selection), draw, template, a.out, a.steps, a.sweep)
+        flagged = "".join(c for c, row in report.items() if row["needs_review"])
+        print("Unresolved warnings:", flagged or "none", "– visually check all selected glyphs.")
+        return
     if a.structure:
         generate("control", a.held if a.targets else a.held[:1], *style(prev["refs"]))
         for c, rows in selection.items():
